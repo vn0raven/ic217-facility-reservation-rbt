@@ -3,303 +3,334 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#4057b2">
     <title>Campus Facility Reservations</title>
   </head>
   <body>
-    <header class="header">
-      <div class="wrap header-inner">
-        <a class="brand" href="#dashboard">Campus Facility Reservations</a>
-        <nav aria-label="Main navigation">
-          <a href="#dashboard">Dashboard</a>
-          <a href="#facilities">Facilities</a>
-          <a href="#schedule">Schedule</a>
-          <a href="#reservation">Request facility</a>
-          <a href="#reservations">Reservations</a>
-          <a href="#visualizer">RBT Visualizer</a>
-        </nav>
-        <div class="actor-switcher">
-          <label for="actor-select">Demo role</label>
-          <select id="actor-select" aria-label="Select demonstration campus user">
-            <option value="">Loading users…</option>
-          </select>
+    <main id="role-screen"></main>
+
+    <div id="dashboard-screen" hidden>
+      <a class="skip-link" href="#main-content">Skip to content</a>
+
+      <div class="app-shell">
+        <aside class="sidebar" aria-label="Application sidebar">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">CF</span>
+            <div>
+              <strong>Campus Facilities</strong>
+              <span>Reservation &amp; Scheduling</span>
+            </div>
+          </div>
+
+          <nav class="navigation" aria-label="Main navigation">
+            <a href="#dashboard" data-page="dashboard" aria-current="page">Dashboard</a>
+            <a href="#facilities" data-page="facilities">Facilities</a>
+            <a href="#schedule" data-page="schedule">Schedule</a>
+            <a href="#reservation" data-page="reservation">Request facility</a>
+            <a href="#reservations" data-page="reservations">Reservations</a>
+            <a href="#visualizer" data-page="visualizer">RBT Visualizer</a>
+          </nav>
+        </aside>
+
+        <div class="workspace">
+          <header class="topbar">
+            <div class="topbar-meta">
+              <span>University of Southeastern Philippines · IC 217</span>
+              <span id="api-status" class="api-pill" role="status">Checking API…</span>
+            </div>
+            <div class="topbar-actions">
+              <div class="actor-switcher">
+                <label for="actor-select">Demo role</label>
+                <select id="actor-select" aria-label="Select demonstration campus user">
+                  <option value="">Loading users…</option>
+                </select>
+              </div>
+              <button id="switch-role" type="button" class="btn-secondary">Switch Role</button>
+            </div>
+          </header>
+
+          <main id="main-content" class="main-content" tabindex="-1">
+            <section id="dashboard" aria-labelledby="dashboard-title">
+              <div id="student-dashboard-view" hidden></div>
+              <div id="default-dashboard-view">
+                <p class="institution">University of Southeastern Philippines · IC 217</p>
+                <h1 id="dashboard-title" tabindex="-1">Campus Facility Reservations</h1>
+                <p>
+                  Browse department facilities, view daily and weekly schedules backed by per-facility
+                  Red-Black Trees, inspect live colored node topologies and balancing traces, and prevent
+                  double-booking across classes and events.
+                </p>
+                <p class="prototype-note">
+                  Prototype demonstration mode: use the <strong>Demo role</strong> selector in the top bar
+                  or <strong>Switch Role</strong> to change between Student, Faculty, Visitor, and
+                  Department Personnel accounts.
+                </p>
+                <div class="summary-grid" aria-label="System summary">
+                  <div class="panel summary-card">
+                    <span class="summary-label">Active facilities</span>
+                    <strong id="stat-facilities">–</strong>
+                  </div>
+                  <div class="panel summary-card">
+                    <span class="summary-label">Pending requests</span>
+                    <strong id="stat-pending">–</strong>
+                  </div>
+                  <div class="panel summary-card">
+                    <span class="summary-label">Approved bookings</span>
+                    <strong id="stat-approved">–</strong>
+                  </div>
+                  <div class="panel summary-card">
+                    <span class="summary-label">Academic blocks</span>
+                    <strong id="stat-academic">–</strong>
+                  </div>
+                </div>
+                <div class="dashboard-actions">
+                  <a class="button" href="#visualizer">Inspect Red-Black Tree</a>
+                  <a class="button btn-secondary-link" href="#schedule">View schedules</a>
+                  <a class="button btn-secondary-link" href="#facilities">Browse facilities</a>
+                  <a class="button btn-secondary-link" href="#reservation">Request a facility</a>
+                  <a class="button btn-secondary-link" href="#reservations">Manage reservations</a>
+                </div>
+              </div>
+            </section>
+
+            <section id="facilities" aria-labelledby="facilities-title" hidden>
+              <h1 id="facilities-title" tabindex="-1">Facilities</h1>
+              <p id="facility-status" role="status">Loading facilities…</p>
+              <ul id="facility-list" class="card-grid"></ul>
+
+              <div class="academic-panel">
+                <h2>Manage facilities</h2>
+                <p id="facility-form-hint" class="requester-banner"></p>
+                <form id="facility-form" class="panel">
+                  <label for="new-facility-name">Facility name</label>
+                  <input id="new-facility-name" type="text" maxlength="80" placeholder="e.g., IC Lecture Room 102" required>
+                  <label for="new-facility-location">Location (optional)</label>
+                  <input id="new-facility-location" type="text" maxlength="120" placeholder="e.g., IC Building, 1st Floor">
+                  <label for="new-facility-capacity">Capacity (optional)</label>
+                  <input id="new-facility-capacity" type="number" min="1" step="1" placeholder="e.g., 40">
+                  <p id="facility-form-status" role="status"></p>
+                  <button type="submit" disabled>Add facility</button>
+                </form>
+              </div>
+            </section>
+
+            <section id="schedule" aria-labelledby="schedule-title" hidden>
+              <h1 id="schedule-title" tabindex="-1">Facility schedule</h1>
+              <p>
+                Active schedules combine approved reservations and academic class blocks in
+                chronological order from each facility's Red-Black Tree.
+              </p>
+              <div class="panel schedule-toolbar">
+                <div>
+                  <label for="schedule-facility">Facility</label>
+                  <select id="schedule-facility">
+                    <option value="">Loading facilities…</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="schedule-date">Reference date (Asia/Manila)</label>
+                  <input id="schedule-date" type="date">
+                </div>
+                <div class="toolbar-buttons">
+                  <div class="button-row" role="group" aria-label="Schedule view mode">
+                    <button id="mode-daily" type="button" class="btn-secondary" aria-pressed="false">Daily</button>
+                    <button id="mode-weekly" type="button" aria-pressed="true">Weekly</button>
+                  </div>
+                  <div class="button-row" role="group" aria-label="Date navigation">
+                    <button id="schedule-prev" type="button" class="btn-secondary">Previous</button>
+                    <button id="schedule-today" type="button" class="btn-secondary">Today</button>
+                    <button id="schedule-next" type="button" class="btn-secondary">Next</button>
+                  </div>
+                </div>
+              </div>
+              <h2 id="schedule-range-heading" class="range-heading">Loading schedule…</h2>
+              <p id="schedule-status" role="status"></p>
+              <div id="schedule-view"></div>
+
+              <div class="academic-panel">
+                <h2>Academic class schedule blocking</h2>
+                <p id="academic-block-hint" class="requester-banner"></p>
+                <form id="academic-block-form" class="panel">
+                  <label for="block-facility">Facility</label>
+                  <select id="block-facility" required>
+                    <option value="">Loading facilities…</option>
+                  </select>
+                  <label for="block-date">Class date</label>
+                  <input id="block-date" type="date" required>
+                  <div class="form-times">
+                    <div>
+                      <label for="block-start">Start time</label>
+                      <input id="block-start" type="time" required>
+                    </div>
+                    <div>
+                      <label for="block-end">End time</label>
+                      <input id="block-end" type="time" required>
+                    </div>
+                  </div>
+                  <label for="block-title">Class or schedule block description</label>
+                  <input id="block-title" type="text" maxlength="120" placeholder="e.g., IC 217 – Data Structures Lab" required>
+                  <p id="block-form-status" role="status"></p>
+                  <button type="submit" disabled>Block academic schedule</button>
+                </form>
+              </div>
+            </section>
+
+            <section id="reservation" aria-labelledby="reservation-title" hidden>
+              <h1 id="reservation-title" tabindex="-1">Request a facility</h1>
+              <p>Times are entered in Philippine Standard Time (Asia/Manila) and stored in UTC.</p>
+              <form id="reservation-form" class="panel">
+                <p id="form-requester" class="requester-banner"></p>
+                <label for="facility">Facility</label>
+                <select id="facility" name="facility" required>
+                  <option value="">Loading facilities…</option>
+                </select>
+                <label for="date">Reservation date</label>
+                <input id="date" name="date" type="date" required>
+                <div class="form-times">
+                  <div>
+                    <label for="start">Start time</label>
+                    <input id="start" name="start" type="time" required>
+                  </div>
+                  <div>
+                    <label for="end">End time</label>
+                    <input id="end" name="end" type="time" required>
+                  </div>
+                </div>
+                <label for="purpose">Purpose</label>
+                <textarea id="purpose" name="purpose" rows="3" maxlength="250" required></textarea>
+                <p id="form-status" role="status"></p>
+                <div class="button-row">
+                  <button id="check-availability" type="button" class="btn-secondary" disabled>Check availability</button>
+                  <button type="submit" disabled>Submit reservation request</button>
+                </div>
+              </form>
+            </section>
+
+            <section id="reservations" aria-labelledby="reservations-title" hidden>
+              <h1 id="reservations-title" tabindex="-1">Reservations</h1>
+              <p id="reservations-actor-hint" class="requester-banner"></p>
+              <div class="filter-bar panel">
+                <div>
+                  <label for="filter-facility">Facility</label>
+                  <select id="filter-facility">
+                    <option value="">All facilities</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="filter-status">Status</label>
+                  <select id="filter-status">
+                    <option value="">All statuses</option>
+                    <option value="pending">Pending</option>
+                    <option value="confirmed">Approved</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </div>
+                <label class="checkbox-inline" for="filter-mine">
+                  <input id="filter-mine" type="checkbox">
+                  Only my requests
+                </label>
+                <div class="filter-actions">
+                  <button id="refresh-reservations" type="button" class="btn-secondary">Refresh</button>
+                </div>
+              </div>
+              <p id="reservations-status" role="status">Loading reservations…</p>
+              <ul id="reservation-list" class="reservation-stack"></ul>
+            </section>
+
+            <section id="visualizer" aria-labelledby="visualizer-title" hidden>
+              <h1 id="visualizer-title" tabindex="-1">Red-Black Tree visualizer</h1>
+              <p>
+                Live structural snapshot exported directly from the selected facility's in-memory
+                <code>RedBlackTree&lt;ScheduleKey, ScheduledRecord&gt;</code>. Click any node to inspect
+                its keys, colors, parent-child pointers, and black depth.
+              </p>
+
+              <div class="panel schedule-toolbar">
+                <div>
+                  <label for="tree-facility">Facility tree</label>
+                  <select id="tree-facility">
+                    <option value="">Loading facilities…</option>
+                  </select>
+                </div>
+                <label class="checkbox-inline" for="tree-show-nil">
+                  <input id="tree-show-nil" type="checkbox" checked>
+                  Show black NIL sentinel leaves
+                </label>
+                <div class="filter-actions">
+                  <button id="tree-refresh" type="button" class="btn-secondary">Refresh snapshot</button>
+                </div>
+              </div>
+
+              <div class="summary-grid tree-metrics" aria-label="Red-Black Tree properties">
+                <div class="panel summary-card">
+                  <span class="summary-label">Indexed nodes</span>
+                  <strong id="tree-stat-size">–</strong>
+                </div>
+                <div class="panel summary-card">
+                  <span class="summary-label">Tree height</span>
+                  <strong id="tree-stat-height">–</strong>
+                </div>
+                <div class="panel summary-card">
+                  <span class="summary-label">Black height</span>
+                  <strong id="tree-stat-bh">–</strong>
+                </div>
+                <div class="panel summary-card">
+                  <span class="summary-label">Root key</span>
+                  <strong id="tree-stat-root" class="metric-text">–</strong>
+                </div>
+                <div class="panel summary-card">
+                  <span class="summary-label">RB invariants</span>
+                  <strong id="tree-stat-valid" class="metric-text">–</strong>
+                </div>
+              </div>
+
+              <p id="tree-status" role="status"></p>
+              <div id="tree-canvas-wrap" class="panel tree-canvas-wrap"></div>
+
+              <div class="visualizer-grid">
+                <div id="tree-node-inspector" class="panel"></div>
+
+                <form id="tree-probe-form" class="panel">
+                  <h3>Probe predecessor / successor</h3>
+                  <p class="slot-meta">
+                    Test an interval in Asia/Manila time to highlight <code>predecessor</code> (blue),
+                    <code>successor</code> (teal), and any <code>conflict</code> (amber) on the live tree.
+                  </p>
+                  <label for="probe-date">Probe date</label>
+                  <input id="probe-date" type="date" required>
+                  <div class="form-times">
+                    <div>
+                      <label for="probe-start">Start time</label>
+                      <input id="probe-start" type="time" required>
+                    </div>
+                    <div>
+                      <label for="probe-end">End time</label>
+                      <input id="probe-end" type="time" required>
+                    </div>
+                  </div>
+                  <p id="probe-status" role="status"></p>
+                  <div class="button-row">
+                    <button type="submit">Probe tree neighbors</button>
+                    <button id="probe-clear" type="button" class="btn-secondary">Clear highlight</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="academic-panel">
+                <h2>Operation and balancing trace</h2>
+                <p class="slot-meta">
+                  Recorded insertions, deletions, rotations, and recolorings executed on this facility's
+                  Red-Black Tree (most recent first).
+                </p>
+                <ol id="tree-operations-list" class="reservation-stack"></ol>
+              </div>
+            </section>
+          </main>
         </div>
       </div>
-    </header>
-    <main class="wrap">
-      <section id="dashboard" aria-labelledby="dashboard-title">
-        <p class="institution">University of Southeastern Philippines · IC 217</p>
-        <h1 id="dashboard-title">Campus Facility Reservations</h1>
-        <p>
-          Browse department facilities, view daily and weekly schedules backed by per-facility
-          Red-Black Trees, inspect live colored node topologies and balancing traces, and prevent
-          double-booking across classes and events.
-        </p>
-        <p id="api-status" role="status">Checking API connection…</p>
-        <p class="prototype-note">
-          Prototype demonstration mode: use the <strong>Demo role</strong> selector in the header
-          to switch between Student, Faculty, Visitor, and Department Personnel accounts.
-        </p>
-        <div class="summary-grid" aria-label="System summary">
-          <div class="panel summary-card">
-            <span class="summary-label">Active facilities</span>
-            <strong id="stat-facilities">–</strong>
-          </div>
-          <div class="panel summary-card">
-            <span class="summary-label">Pending requests</span>
-            <strong id="stat-pending">–</strong>
-          </div>
-          <div class="panel summary-card">
-            <span class="summary-label">Approved bookings</span>
-            <strong id="stat-approved">–</strong>
-          </div>
-          <div class="panel summary-card">
-            <span class="summary-label">Academic blocks</span>
-            <strong id="stat-academic">–</strong>
-          </div>
-        </div>
-        <div class="dashboard-actions">
-          <a class="button" href="#visualizer">Inspect Red-Black Tree</a>
-          <a class="button btn-secondary-link" href="#schedule">View schedules</a>
-          <a class="button btn-secondary-link" href="#facilities">Browse facilities</a>
-          <a class="button btn-secondary-link" href="#reservation">Request a facility</a>
-          <a class="button btn-secondary-link" href="#reservations">Manage reservations</a>
-        </div>
-      </section>
+    </div>
 
-      <section id="facilities" aria-labelledby="facilities-title" hidden>
-        <h1 id="facilities-title">Facilities</h1>
-        <p id="facility-status" role="status">Loading facilities…</p>
-        <ul id="facility-list" class="card-grid"></ul>
-
-        <div class="academic-panel">
-          <h2>Manage facilities</h2>
-          <p id="facility-form-hint" class="requester-banner"></p>
-          <form id="facility-form" class="panel">
-            <label for="new-facility-name">Facility name</label>
-            <input id="new-facility-name" type="text" maxlength="80" placeholder="e.g., IC Lecture Room 102" required>
-            <label for="new-facility-location">Location (optional)</label>
-            <input id="new-facility-location" type="text" maxlength="120" placeholder="e.g., IC Building, 1st Floor">
-            <label for="new-facility-capacity">Capacity (optional)</label>
-            <input id="new-facility-capacity" type="number" min="1" step="1" placeholder="e.g., 40">
-            <p id="facility-form-status" role="status"></p>
-            <button type="submit" disabled>Add facility</button>
-          </form>
-        </div>
-      </section>
-
-      <section id="schedule" aria-labelledby="schedule-title" hidden>
-        <h1 id="schedule-title">Facility schedule</h1>
-        <p>
-          Active schedules combine approved reservations and academic class blocks in
-          chronological order from each facility's Red-Black Tree.
-        </p>
-        <div class="panel schedule-toolbar">
-          <div>
-            <label for="schedule-facility">Facility</label>
-            <select id="schedule-facility">
-              <option value="">Loading facilities…</option>
-            </select>
-          </div>
-          <div>
-            <label for="schedule-date">Reference date (Asia/Manila)</label>
-            <input id="schedule-date" type="date">
-          </div>
-          <div class="toolbar-buttons">
-            <div class="button-row" role="group" aria-label="Schedule view mode">
-              <button id="mode-daily" type="button" class="btn-secondary" aria-pressed="false">Daily</button>
-              <button id="mode-weekly" type="button" aria-pressed="true">Weekly</button>
-            </div>
-            <div class="button-row" role="group" aria-label="Date navigation">
-              <button id="schedule-prev" type="button" class="btn-secondary">Previous</button>
-              <button id="schedule-today" type="button" class="btn-secondary">Today</button>
-              <button id="schedule-next" type="button" class="btn-secondary">Next</button>
-            </div>
-          </div>
-        </div>
-        <h2 id="schedule-range-heading" class="range-heading">Loading schedule…</h2>
-        <p id="schedule-status" role="status"></p>
-        <div id="schedule-view"></div>
-
-        <div class="academic-panel">
-          <h2>Academic class schedule blocking</h2>
-          <p id="academic-block-hint" class="requester-banner"></p>
-          <form id="academic-block-form" class="panel">
-            <label for="block-facility">Facility</label>
-            <select id="block-facility" required>
-              <option value="">Loading facilities…</option>
-            </select>
-            <label for="block-date">Class date</label>
-            <input id="block-date" type="date" required>
-            <div class="form-times">
-              <div>
-                <label for="block-start">Start time</label>
-                <input id="block-start" type="time" required>
-              </div>
-              <div>
-                <label for="block-end">End time</label>
-                <input id="block-end" type="time" required>
-              </div>
-            </div>
-            <label for="block-title">Class or schedule block description</label>
-            <input id="block-title" type="text" maxlength="120" placeholder="e.g., IC 217 – Data Structures Lab" required>
-            <p id="block-form-status" role="status"></p>
-            <button type="submit" disabled>Block academic schedule</button>
-          </form>
-        </div>
-      </section>
-
-      <section id="reservation" aria-labelledby="reservation-title" hidden>
-        <h1 id="reservation-title">Request a facility</h1>
-        <p>Times are entered in Philippine Standard Time (Asia/Manila) and stored in UTC.</p>
-        <form id="reservation-form" class="panel">
-          <p id="form-requester" class="requester-banner"></p>
-          <label for="facility">Facility</label>
-          <select id="facility" name="facility" required>
-            <option value="">Loading facilities…</option>
-          </select>
-          <label for="date">Reservation date</label>
-          <input id="date" name="date" type="date" required>
-          <div class="form-times">
-            <div>
-              <label for="start">Start time</label>
-              <input id="start" name="start" type="time" required>
-            </div>
-            <div>
-              <label for="end">End time</label>
-              <input id="end" name="end" type="time" required>
-            </div>
-          </div>
-          <label for="purpose">Purpose</label>
-          <textarea id="purpose" name="purpose" rows="3" maxlength="250" required></textarea>
-          <p id="form-status" role="status"></p>
-          <div class="button-row">
-            <button id="check-availability" type="button" class="btn-secondary" disabled>Check availability</button>
-            <button type="submit" disabled>Submit reservation request</button>
-          </div>
-        </form>
-      </section>
-
-      <section id="reservations" aria-labelledby="reservations-title" hidden>
-        <h1 id="reservations-title">Reservations</h1>
-        <p id="reservations-actor-hint" class="requester-banner"></p>
-        <div class="filter-bar panel">
-          <div>
-            <label for="filter-facility">Facility</label>
-            <select id="filter-facility">
-              <option value="">All facilities</option>
-            </select>
-          </div>
-          <div>
-            <label for="filter-status">Status</label>
-            <select id="filter-status">
-              <option value="">All statuses</option>
-              <option value="pending">Pending</option>
-              <option value="confirmed">Approved</option>
-              <option value="rejected">Rejected</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
-          </div>
-          <label class="checkbox-inline" for="filter-mine">
-            <input id="filter-mine" type="checkbox">
-            Only my requests
-          </label>
-          <div class="filter-actions">
-            <button id="refresh-reservations" type="button" class="btn-secondary">Refresh</button>
-          </div>
-        </div>
-        <p id="reservations-status" role="status">Loading reservations…</p>
-        <ul id="reservation-list" class="reservation-stack"></ul>
-      </section>
-
-      <section id="visualizer" aria-labelledby="visualizer-title" hidden>
-        <h1 id="visualizer-title">Red-Black Tree visualizer</h1>
-        <p>
-          Live structural snapshot exported directly from the selected facility's in-memory
-          <code>RedBlackTree&lt;ScheduleKey, ScheduledRecord&gt;</code>. Click any node to inspect
-          its keys, colors, parent-child pointers, and black depth.
-        </p>
-
-        <div class="panel schedule-toolbar">
-          <div>
-            <label for="tree-facility">Facility tree</label>
-            <select id="tree-facility">
-              <option value="">Loading facilities…</option>
-            </select>
-          </div>
-          <label class="checkbox-inline" for="tree-show-nil">
-            <input id="tree-show-nil" type="checkbox" checked>
-            Show black NIL sentinel leaves
-          </label>
-          <div class="filter-actions">
-            <button id="tree-refresh" type="button" class="btn-secondary">Refresh snapshot</button>
-          </div>
-        </div>
-
-        <div class="summary-grid tree-metrics" aria-label="Red-Black Tree properties">
-          <div class="panel summary-card">
-            <span class="summary-label">Indexed nodes</span>
-            <strong id="tree-stat-size">–</strong>
-          </div>
-          <div class="panel summary-card">
-            <span class="summary-label">Tree height</span>
-            <strong id="tree-stat-height">–</strong>
-          </div>
-          <div class="panel summary-card">
-            <span class="summary-label">Black height</span>
-            <strong id="tree-stat-bh">–</strong>
-          </div>
-          <div class="panel summary-card">
-            <span class="summary-label">Root key</span>
-            <strong id="tree-stat-root" class="metric-text">–</strong>
-          </div>
-          <div class="panel summary-card">
-            <span class="summary-label">RB invariants</span>
-            <strong id="tree-stat-valid" class="metric-text">–</strong>
-          </div>
-        </div>
-
-        <p id="tree-status" role="status"></p>
-        <div id="tree-canvas-wrap" class="panel tree-canvas-wrap"></div>
-
-        <div class="visualizer-grid">
-          <div id="tree-node-inspector" class="panel"></div>
-
-          <form id="tree-probe-form" class="panel">
-            <h3>Probe predecessor / successor</h3>
-            <p class="slot-meta">
-              Test an interval in Asia/Manila time to highlight <code>predecessor</code> (blue),
-              <code>successor</code> (teal), and any <code>conflict</code> (amber) on the live tree.
-            </p>
-            <label for="probe-date">Probe date</label>
-            <input id="probe-date" type="date" required>
-            <div class="form-times">
-              <div>
-                <label for="probe-start">Start time</label>
-                <input id="probe-start" type="time" required>
-              </div>
-              <div>
-                <label for="probe-end">End time</label>
-                <input id="probe-end" type="time" required>
-              </div>
-            </div>
-            <p id="probe-status" role="status"></p>
-            <div class="button-row">
-              <button type="submit">Probe tree neighbors</button>
-              <button id="probe-clear" type="button" class="btn-secondary">Clear highlight</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="academic-panel">
-          <h2>Operation and balancing trace</h2>
-          <p class="slot-meta">
-            Recorded insertions, deletions, rotations, and recolorings executed on this facility's
-            Red-Black Tree (most recent first).
-          </p>
-          <ol id="tree-operations-list" class="reservation-stack"></ol>
-        </div>
-      </section>
-    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
