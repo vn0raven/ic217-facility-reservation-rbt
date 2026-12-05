@@ -10,9 +10,16 @@ import { getReservations, updateReservationStatus } from "../services/api.ts";
 import type { ActorSession } from "../services/session.ts";
 import { formatRoleLabel, formatStatusLabel } from "../services/time.ts";
 
+export interface ReservationFilterOptions {
+  mine?: boolean;
+  status?: ReservationStatus | "";
+  facilityId?: number | "";
+}
+
 export interface ReservationsController {
   refresh(): Promise<void>;
   setFacilities(facilities: Facility[]): void;
+  applyFilter(options: ReservationFilterOptions): void;
 }
 
 export async function initializeReservationsPage(
@@ -150,6 +157,15 @@ export async function initializeReservationsPage(
     renderList();
   });
 
+  function applyFilter(options: ReservationFilterOptions): void {
+    if (options.mine !== undefined) mineFilter.checked = options.mine;
+    if (options.status !== undefined) statusFilter.value = options.status;
+    if (options.facilityId !== undefined) {
+      facilityFilter.value = options.facilityId === "" ? "" : String(options.facilityId);
+    }
+    renderList();
+  }
+
   await refresh();
-  return { refresh, setFacilities };
+  return { refresh, setFacilities, applyFilter };
 }

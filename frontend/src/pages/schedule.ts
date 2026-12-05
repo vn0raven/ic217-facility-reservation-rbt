@@ -1,4 +1,8 @@
-import type { Facility, FacilityScheduleItem } from "../../../shared/types/index.ts";
+import type {
+  AcademicScheduleBlock,
+  Facility,
+  FacilityScheduleItem,
+} from "../../../shared/types/index.ts";
 import { showFieldError } from "../components/form-field.ts";
 import {
   createAcademicBlock,
@@ -28,7 +32,7 @@ type ViewMode = "daily" | "weekly";
 export async function initializeSchedulePage(
   facilitiesRequest: Promise<Facility[]>,
   session: ActorSession,
-  onAcademicBlockCount: (count: number) => void,
+  onAcademicBlocksChange: (blocks: AcademicScheduleBlock[]) => void,
 ): Promise<ScheduleController> {
   const facilitySelect = document.querySelector<HTMLSelectElement>("#schedule-facility")!;
   const dailyButton = document.querySelector<HTMLButtonElement>("#mode-daily")!;
@@ -257,9 +261,9 @@ export async function initializeSchedulePage(
   async function refreshAcademicCount(): Promise<void> {
     try {
       const allBlocks = await getAcademicBlocks();
-      onAcademicBlockCount(allBlocks.length);
+      onAcademicBlocksChange(allBlocks);
     } catch {
-      onAcademicBlockCount(0);
+      onAcademicBlocksChange([]);
     }
   }
 
