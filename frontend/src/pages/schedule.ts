@@ -9,6 +9,7 @@ import {
   deleteAcademicBlock,
   getAcademicBlocks,
   getFacilitySchedule,
+  updateAcademicBlock,
 } from "../services/api.ts";
 import type { ActorSession } from "../services/session.ts";
 import {
@@ -20,6 +21,7 @@ import {
   manilaToUtcMs,
   shiftManilaDate,
   todayManilaDateString,
+  utcMsToManilaDateAndTime,
 } from "../services/time.ts";
 
 export interface ScheduleController {
@@ -55,11 +57,22 @@ export async function initializeSchedulePage(
   const blockFeedback = document.querySelector<HTMLParagraphElement>("#block-form-status")!;
   const blockSubmit = blockForm.querySelector<HTMLButtonElement>("button[type='submit']")!;
 
+  const editDialog = document.querySelector<HTMLDialogElement>("#edit-block-dialog")!;
+  const editForm = document.querySelector<HTMLFormElement>("#edit-block-form")!;
+  const editFacility = document.querySelector<HTMLSelectElement>("#edit-block-facility")!;
+  const editDate = document.querySelector<HTMLInputElement>("#edit-block-date")!;
+  const editStart = document.querySelector<HTMLInputElement>("#edit-block-start")!;
+  const editEnd = document.querySelector<HTMLInputElement>("#edit-block-end")!;
+  const editTitle = document.querySelector<HTMLInputElement>("#edit-block-title")!;
+  const editError = document.querySelector<HTMLParagraphElement>("#edit-block-error")!;
+  const editCancel = document.querySelector<HTMLButtonElement>("#edit-block-cancel")!;
+
   let mode: ViewMode = "weekly";
   let facilities: Facility[] = [];
   let activeCount = 0;
   let submittingBlock = false;
   let latestItems: FacilityScheduleItem[] = [];
+  let editBlockId: number | null = null;
 
   const initialDate = todayManilaDateString();
   dateInput.value = initialDate;
@@ -89,15 +102,22 @@ export async function initializeSchedulePage(
 
     const activeFacilities = facilities.filter(item => item.active);
     activeCount = activeFacilities.length;
+    const prevEditFacility = editFacility.value;
+    editFacility.replaceChildren();
     if (activeFacilities.length === 0) {
       blockFacility.append(new Option("No active facilities", ""));
+      editFacility.append(new Option("No active facilities", ""));
     } else {
       blockFacility.append(new Option("Choose a facility", ""));
       for (const item of activeFacilities) {
         blockFacility.append(new Option(item.name, String(item.id)));
+        editFacility.append(new Option(item.name, String(item.id)));
       }
       if (activeFacilities.some(item => String(item.id) === prevBlock)) {
         blockFacility.value = prevBlock;
+      }
+      if (activeFacilities.some(item => String(item.id) === prevEditFacility)) {
+        editFacility.value = prevEditFacility;
       }
     }
     syncBlockFormPermissions();
@@ -167,6 +187,26 @@ export async function initializeSchedulePage(
       meta.textContent = `Reserved by ${item.requesterName} (${formatRoleLabel(item.requesterRole)})`;
       entry.append(meta);
     } else if (session.getActor()?.role === "personnel") {
+      const actions = document.createElement("div");
+      actions.className = "button-row";
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn-secondary btn-small";
+      editBtn.textContent = "Edit block";
+      editBtn.addEventListener("click", () => {
+        editBlockId = item.id;
+        editError.textContent = "";
+        const startParts = utcMsToManilaDateAndTime(item.start);
+        const endParts = utcMsToManilaDateAndTime(item.end);
+        editFacility.value = String(item.facilityId);
+        editDate.value = startParts.date;
+        editStart.value = startParts.time;
+        editEnd.value = endParts.time;
+        editTitle.value = item.title;
+        editDialog.showModal();
+      });
+
       const removeBtn = document.createElement("button");
       removeBtn.type = "button";
       removeBtn.className = "btn-danger btn-small";
@@ -175,6 +215,7 @@ export async function initializeSchedulePage(
         const actor = session.getActor();
         if (!actor) return;
         removeBtn.disabled = true;
+        editBtn.disabled = true;
         status.dataset.tone = "info";
         status.textContent = "Removing academic schedule block…";
         try {
@@ -184,11 +225,14 @@ export async function initializeSchedulePage(
           status.textContent = `Removed academic block "${item.title}".`;
         } catch (error) {
           removeBtn.disabled = false;
+          editBtn.disabled = false;
           status.dataset.tone = "error";
           status.textContent = error instanceof Error ? error.message : "Unable to remove academic block.";
         }
       });
-      entry.append(removeBtn);
+
+      actions.append(editBtn, removeBtn);
+      entry.append(actions);
     }
 
     return entry;
@@ -403,6 +447,54 @@ export async function initializeSchedulePage(
   session.subscribe(() => {
     syncBlockFormPermissions();
     renderSchedule();
+  });
+
+  editCancel.addEventListener("click", () => editDialog.close());
+
+  editForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const actor = session.getActor();
+    if (!actor || actor.role !== "personnel" || editBlockId === null) return;
+
+    const startMs = manilaToUtcMs(editDate.value, editStart.value);
+    const endMs = manilaToUtcMs(editDate.value, editEnd.value);
+    if (startMs === undefined || endMs === undefined || endMs <= startMs) {
+      editError.textContent = "End time must be after start time.";
+      return;
+    }
+
+    const trimmedTitle = editTitle.value.trim();
+    if (!trimmedTitle) {
+      editError.textContent = "Enter a class or block description.";
+      return;
+    }
+
+    const submitBtn = editForm.querySelector<HTMLButtonElement>("button[type='submit']")!;
+    submitBtn.disabled = true;
+    editError.textContent = "";
+
+    try {
+      const targetFacilityId = Number(editFacility.value);
+      await updateAcademicBlock(editBlockId, {
+        actorUserId: actor.id,
+        facilityId: targetFacilityId,
+        title: trimmedTitle,
+        start: startMs,
+        end: endMs,
+      });
+      editDialog.close();
+      facilitySelect.value = String(targetFacilityId);
+      dateInput.value = editDate.value;
+      status.dataset.tone = "success";
+      status.textContent = `Updated academic block "${trimmedTitle}".`;
+      await refresh();
+    } catch (error) {
+      editError.textContent = error instanceof Error
+        ? error.message
+        : "Unable to update academic schedule block.";
+    } finally {
+      submitBtn.disabled = false;
+    }
   });
 
   updateModeButtons();

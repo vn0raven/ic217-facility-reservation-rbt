@@ -1,5 +1,9 @@
 import { compareScheduleKeys, RedBlackTree } from "../../src/structures/red-black-tree.ts";
-import type { ScheduleKey, TreeSnapshot } from "../../src/structures/red-black-tree.ts";
+import type {
+  ScheduleKey,
+  TreePlaybackFrame,
+  TreeSnapshot,
+} from "../../src/structures/red-black-tree.ts";
 import type {
   AcademicScheduleBlock,
   FacilityTreeLookupView,
@@ -29,6 +33,10 @@ export function toScheduleKey(
 export function createScheduleIndex(repositories: ReturnType<typeof createRepositories>) {
   const trees = new Map<number, RedBlackTree<ScheduleKey, ScheduledRecord>>();
   const operationLogs = new Map<number, FacilityTreeOperationEntry[]>();
+  const playbackFrames = new Map<
+    number,
+    ReadonlyArray<TreePlaybackFrame<ScheduleKey, ScheduledRecord>>
+  >();
   let sequence = 0;
 
   function appendLog(
@@ -59,7 +67,9 @@ export function createScheduleIndex(repositories: ReturnType<typeof createReposi
   function ensureTree(facilityId: number): RedBlackTree<ScheduleKey, ScheduledRecord> {
     let tree = trees.get(facilityId);
     if (!tree) {
-      tree = new RedBlackTree<ScheduleKey, ScheduledRecord>(compareScheduleKeys);
+      tree = new RedBlackTree<ScheduleKey, ScheduledRecord>(compareScheduleKeys, undefined, {
+        captureFrames: true,
+      });
       trees.set(facilityId, tree);
     }
     return tree;
@@ -107,7 +117,12 @@ export function createScheduleIndex(repositories: ReturnType<typeof createReposi
     if (!tree.verifyInvariants()) {
       throw new Error(`Red-Black Tree invariant check failed for facility ${facilityId}.`);
     }
+    tree.setCaptureFrames(true);
     trees.set(facilityId, tree);
+    playbackFrames.set(
+      facilityId,
+      Object.freeze([{ operation: "Current tree", snapshot: tree.exportSnapshot(true) }]),
+    );
     appendLog(
       facilityId,
       "rebuild",
@@ -123,14 +138,26 @@ export function createScheduleIndex(repositories: ReturnType<typeof createReposi
   function rebuildAll(): void {
     trees.clear();
     operationLogs.clear();
+    playbackFrames.clear();
     for (const facility of repositories.listFacilities()) {
       buildFacilityTree(facility.id);
     }
   }
 
-  function findConflict(facilityId: number, start: number, end: number): ScheduledRecord | undefined {
+  function findConflict(
+    facilityId: number,
+    start: number,
+    end: number,
+    ignore?: { kind: "reservation" | "academic"; recordId: number },
+  ): ScheduledRecord | undefined {
     const tree = trees.get(facilityId);
     if (!tree || tree.size === 0) return undefined;
+
+    if (ignore) {
+      return queryWindow(facilityId, start, end).find(
+        record => !(record.kind === ignore.kind && record.recordId === ignore.recordId),
+      );
+    }
 
     const probe: ScheduleKey = { start, id: "" };
     const previous = tree.predecessor(probe);
@@ -174,6 +201,7 @@ export function createScheduleIndex(repositories: ReturnType<typeof createReposi
       if (!inserted || !tree.verifyInvariants()) {
         throw new Error(`Failed to update schedule tree for ${record.kind}:${record.recordId}.`);
       }
+      playbackFrames.set(record.facilityId, tree.getLastOperationFrames());
       appendLog(
         record.facilityId,
         "insert",
@@ -201,6 +229,7 @@ export function createScheduleIndex(repositories: ReturnType<typeof createReposi
       buildFacilityTree(facilityId);
       return;
     }
+    playbackFrames.set(facilityId, tree.getLastOperationFrames());
     appendLog(
       facilityId,
       "delete",
@@ -210,15 +239,80 @@ export function createScheduleIndex(repositories: ReturnType<typeof createReposi
     );
   }
 
+  function replaceRecord(previous: ScheduledRecord, next: ScheduledRecord): void {
+    const sameFacility = previous.facilityId === next.facilityId;
+    if (
+      findConflict(
+        next.facilityId,
+        next.start,
+        next.end,
+        sameFacility ? { kind: previous.kind, recordId: previous.recordId } : undefined,
+      )
+    ) {
+      throw new Error(`Schedule conflict while replacing ${previous.kind}:${previous.recordId}.`);
+    }
+
+    if (!sameFacility) {
+      try {
+        removeRecord(previous.kind, previous.facilityId, previous.recordId, previous.start);
+        insertRecord(next);
+      } catch (error) {
+        buildFacilityTree(previous.facilityId);
+        buildFacilityTree(next.facilityId);
+        throw error;
+      }
+      return;
+    }
+
+    const tree = ensureTree(next.facilityId);
+    const prevKey = toScheduleKey(previous.kind, previous.recordId, previous.start);
+    const nextKey = toScheduleKey(next.kind, next.recordId, next.start);
+
+    try {
+      const removed = tree.delete(prevKey);
+      const deleteFrames = tree.getLastOperationFrames();
+      const deleteSteps = tree.getLastOperationSteps();
+      const inserted = tree.insert(nextKey, Object.freeze(next));
+      const insertFrames = tree.getLastOperationFrames();
+      const insertSteps = tree.getLastOperationSteps();
+
+      if (!removed || !inserted || !tree.verifyInvariants()) {
+        throw new Error(`Failed to replace ${prevKey.id} with ${nextKey.id} in schedule tree.`);
+      }
+
+      playbackFrames.set(
+        next.facilityId,
+        Object.freeze([...deleteFrames, ...insertFrames.slice(1)]),
+      );
+      appendLog(
+        next.facilityId,
+        "rebuild",
+        nextKey.id,
+        `Replaced ${prevKey.id} with ${nextKey.id} in facility tree (size = ${tree.size})`,
+        [...deleteSteps, ...insertSteps],
+      );
+    } catch (error) {
+      buildFacilityTree(next.facilityId);
+      throw error;
+    }
+  }
+
   function exportFacilitySnapshot(facilityId: number): {
     snapshot: TreeSnapshot<ScheduleKey, ScheduledRecord>;
     operations: FacilityTreeOperationEntry[];
+    playbackFrames: ReadonlyArray<TreePlaybackFrame<ScheduleKey, ScheduledRecord>>;
   } {
     const tree = ensureTree(facilityId);
+    const snapshot = tree.exportSnapshot();
     const history = operationLogs.get(facilityId) ?? [];
+    const frames = playbackFrames.get(facilityId);
     return {
-      snapshot: tree.exportSnapshot(),
+      snapshot,
       operations: [...history].reverse(),
+      playbackFrames:
+        frames && frames.length > 0
+          ? frames
+          : Object.freeze([{ operation: "Current tree", snapshot }]),
     };
   }
 
@@ -279,6 +373,42 @@ export function createScheduleIndex(repositories: ReturnType<typeof createReposi
     },
     removeAcademicBlock(block: Pick<AcademicScheduleBlock, "id" | "facilityId" | "start">): void {
       removeRecord("academic", block.facilityId, block.id, block.start);
+    },
+    replaceConfirmedReservation(previous: Reservation, next: Reservation): void {
+      replaceRecord(
+        {
+          kind: "reservation",
+          recordId: previous.id,
+          facilityId: previous.facilityId,
+          start: previous.start,
+          end: previous.end,
+        },
+        {
+          kind: "reservation",
+          recordId: next.id,
+          facilityId: next.facilityId,
+          start: next.start,
+          end: next.end,
+        },
+      );
+    },
+    replaceAcademicBlock(previous: AcademicScheduleBlock, next: AcademicScheduleBlock): void {
+      replaceRecord(
+        {
+          kind: "academic",
+          recordId: previous.id,
+          facilityId: previous.facilityId,
+          start: previous.start,
+          end: previous.end,
+        },
+        {
+          kind: "academic",
+          recordId: next.id,
+          facilityId: next.facilityId,
+          start: next.start,
+          end: next.end,
+        },
+      );
     },
     rebuildFacility: (facilityId: number) => {
       buildFacilityTree(facilityId);

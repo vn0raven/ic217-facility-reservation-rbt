@@ -39,6 +39,11 @@ export interface TreeSnapshot<K, V> {
   readonly nodes: ReadonlyArray<TreeNodeSnapshot<K, V>>;
 }
 
+export interface TreePlaybackFrame<K, V> {
+  readonly operation: string;
+  readonly snapshot: TreeSnapshot<K, V>;
+}
+
 function defaultDescribeKey<K>(key: K): string {
   if (typeof key === "object" && key !== null && "id" in key) {
     const id = (key as { id: unknown }).id;
@@ -69,6 +74,8 @@ export class RedBlackTree<K, V> {
   private root = this.nil;
   private count = 0;
   private lastSteps: ReadonlyArray<string> = Object.freeze([]);
+  private lastFrames: ReadonlyArray<TreePlaybackFrame<K, V>> = Object.freeze([]);
+  private captureFrames = false;
   private readonly compare: (a: K, b: K) => number;
   private readonly describeKey: (key: K) => string;
 
@@ -76,18 +83,39 @@ export class RedBlackTree<K, V> {
   constructor(
     compare: (a: K, b: K) => number,
     describeKey: (key: K) => string = defaultDescribeKey,
+    options?: { captureFrames?: boolean },
   ) {
     this.compare = compare;
     this.describeKey = describeKey;
+    this.captureFrames = options?.captureFrames ?? false;
   }
 
   get size(): number {
     return this.count;
   }
 
+  /** Enables or disables capturing intermediate tree snapshots during insert/delete. */
+  setCaptureFrames(enabled: boolean): void {
+    this.captureFrames = enabled;
+  }
+
   /** Step-by-step balancing trace recorded during the most recent insert or delete. */
   getLastOperationSteps(): ReadonlyArray<string> {
     return this.lastSteps;
+  }
+
+  /** Visual playback frames recorded during the most recent insert or delete. */
+  getLastOperationFrames(): ReadonlyArray<TreePlaybackFrame<K, V>> {
+    return this.lastFrames;
+  }
+
+  private pushFrame(
+    frames: TreePlaybackFrame<K, V>[] | undefined,
+    operation: string,
+    verify = false,
+  ): void {
+    if (!frames) return;
+    frames.push(Object.freeze({ operation, snapshot: this.exportSnapshot(verify) }));
   }
 
   /** Returns false and keeps the existing value when the key is present. */
@@ -106,6 +134,9 @@ export class RedBlackTree<K, V> {
       }
       current = order < 0 ? current.left : current.right;
     }
+
+    const frames = this.captureFrames ? ([] as TreePlaybackFrame<K, V>[]) : undefined;
+    this.pushFrame(frames, "Before operation", true);
 
     if (typeof key === "object" && key !== null) Object.freeze(key);
     const node = new TreeNode(Object.freeze({ key, value }));
@@ -131,8 +162,11 @@ export class RedBlackTree<K, V> {
     }
 
     this.count++;
-    this.fixInsertion(node, steps);
+    this.pushFrame(frames, "Insert red node");
+    this.fixInsertion(node, steps, frames);
+    this.pushFrame(frames, "Insertion complete", true);
     this.lastSteps = Object.freeze(steps);
+    this.lastFrames = Object.freeze(frames ?? []);
     return true;
   }
 
@@ -148,6 +182,9 @@ export class RedBlackTree<K, V> {
       ]);
       return false;
     }
+
+    const frames = this.captureFrames ? ([] as TreePlaybackFrame<K, V>[]) : undefined;
+    this.pushFrame(frames, "Before operation", true);
 
     const steps: string[] = [];
     let removedColor = target.color;
@@ -182,11 +219,14 @@ export class RedBlackTree<K, V> {
     }
 
     this.count--;
+    this.pushFrame(frames, "Remove node");
     if (removedColor === "black") {
-      this.fixDeletion(replacement, steps);
+      this.fixDeletion(replacement, steps, frames);
     }
     this.nil.parent = this.nil;
+    this.pushFrame(frames, "Deletion complete", true);
     this.lastSteps = Object.freeze(steps);
+    this.lastFrames = Object.freeze(frames ?? []);
     return true;
   }
 
@@ -243,8 +283,8 @@ export class RedBlackTree<K, V> {
   }
 
   /** Exports an immutable level-order snapshot of every real node and its links. */
-  exportSnapshot(): TreeSnapshot<K, V> {
-    const invariantsValid = this.verifyInvariants();
+  exportSnapshot(verify = true): TreeSnapshot<K, V> {
+    const invariantsValid = verify ? this.verifyInvariants() : false;
     if (this.root === this.nil) {
       return Object.freeze({
         size: 0,
@@ -394,7 +434,11 @@ export class RedBlackTree<K, V> {
     node.parent = pivot;
   }
 
-  private fixInsertion(node: TreeNode<K, V>, steps: string[]): void {
+  private fixInsertion(
+    node: TreeNode<K, V>,
+    steps: string[],
+    frames?: TreePlaybackFrame<K, V>[],
+  ): void {
     while (node.parent.color === "red") {
       const grandparent = node.parent.parent;
       const parentOnLeft = node.parent === grandparent.left;
@@ -406,6 +450,7 @@ export class RedBlackTree<K, V> {
         steps.push(
           `Recolored parent ${this.describeKey(node.parent.key)} and uncle ${this.describeKey(uncle.key)} black; grandparent ${this.describeKey(grandparent.key)} red`,
         );
+        this.pushFrame(frames, "Recolor nodes");
         node = grandparent;
         continue;
       }
@@ -415,32 +460,42 @@ export class RedBlackTree<K, V> {
         node = node.parent;
         this.rotateLeft(node);
         steps.push(`Left-rotated around ${this.describeKey(node.key)} to align left-right path`);
+        this.pushFrame(frames, "Rotate left");
       } else if (!parentOnLeft && node === node.parent.left) {
         node = node.parent;
         this.rotateRight(node);
         steps.push(`Right-rotated around ${this.describeKey(node.key)} to align right-left path`);
+        this.pushFrame(frames, "Rotate right");
       }
       node.parent.color = "black";
       grandparent.color = "red";
+      this.pushFrame(frames, "Recolor nodes");
       if (parentOnLeft) {
         this.rotateRight(grandparent);
         steps.push(
           `Recolored ${this.describeKey(node.parent.key)} black and right-rotated around ${this.describeKey(grandparent.key)}`,
         );
+        this.pushFrame(frames, "Rotate right");
       } else {
         this.rotateLeft(grandparent);
         steps.push(
           `Recolored ${this.describeKey(node.parent.key)} black and left-rotated around ${this.describeKey(grandparent.key)}`,
         );
+        this.pushFrame(frames, "Rotate left");
       }
     }
     if (this.root.color !== "black") {
       this.root.color = "black";
       steps.push(`Colored root ${this.describeKey(this.root.key)} black`);
+      this.pushFrame(frames, "Recolor root black");
     }
   }
 
-  private fixDeletion(node: TreeNode<K, V>, steps: string[]): void {
+  private fixDeletion(
+    node: TreeNode<K, V>,
+    steps: string[],
+    frames?: TreePlaybackFrame<K, V>[],
+  ): void {
     while (node !== this.root && node.color === "black") {
       const parent = node.parent;
       const onLeft = node === parent.left;
@@ -451,16 +506,19 @@ export class RedBlackTree<K, V> {
       if (sibling.color === "red") {
         sibling.color = "black";
         parent.color = "red";
+        this.pushFrame(frames, "Recolor nodes");
         if (onLeft) {
           this.rotateLeft(parent);
           steps.push(
             `Converted red sibling ${this.describeKey(sibling.key)} via left-rotation around ${this.describeKey(parent.key)}`,
           );
+          this.pushFrame(frames, "Rotate left");
         } else {
           this.rotateRight(parent);
           steps.push(
             `Converted red sibling ${this.describeKey(sibling.key)} via right-rotation around ${this.describeKey(parent.key)}`,
           );
+          this.pushFrame(frames, "Rotate right");
         }
         sibling = parent[far];
       }
@@ -469,6 +527,7 @@ export class RedBlackTree<K, V> {
         // Move the missing black level up to the parent.
         sibling.color = "red";
         steps.push(`Recolored sibling ${this.describeKey(sibling.key)} red and propagated fixup upward`);
+        this.pushFrame(frames, "Recolor nodes");
         node = parent;
         continue;
       }
@@ -476,12 +535,15 @@ export class RedBlackTree<K, V> {
       if (sibling[far].color === "black") {
         sibling[near].color = "black";
         sibling.color = "red";
+        this.pushFrame(frames, "Recolor nodes");
         if (onLeft) {
           this.rotateRight(sibling);
           steps.push(`Right-rotated around sibling ${this.describeKey(sibling.key)}`);
+          this.pushFrame(frames, "Rotate right");
         } else {
           this.rotateLeft(sibling);
           steps.push(`Left-rotated around sibling ${this.describeKey(sibling.key)}`);
+          this.pushFrame(frames, "Rotate left");
         }
         sibling = parent[far];
       }
@@ -489,22 +551,26 @@ export class RedBlackTree<K, V> {
       sibling.color = parent.color;
       parent.color = "black";
       sibling[far].color = "black";
+      this.pushFrame(frames, "Recolor nodes");
       if (onLeft) {
         this.rotateLeft(parent);
         steps.push(
           `Left-rotated around ${this.describeKey(parent.key)} and restored black-height balance`,
         );
+        this.pushFrame(frames, "Rotate left");
       } else {
         this.rotateRight(parent);
         steps.push(
           `Right-rotated around ${this.describeKey(parent.key)} and restored black-height balance`,
         );
+        this.pushFrame(frames, "Rotate right");
       }
       node = this.root;
     }
     if (node.color !== "black") {
       node.color = "black";
       steps.push(`Colored replacement node ${this.describeKey(node.key)} black`);
+      this.pushFrame(frames, "Recolor nodes");
     }
   }
 }

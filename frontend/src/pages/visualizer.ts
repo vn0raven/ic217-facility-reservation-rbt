@@ -2,6 +2,7 @@ import type {
   Facility,
   FacilityTreeLookupView,
   FacilityTreeNodeView,
+  FacilityTreePlaybackFrame,
   FacilityTreeSnapshotView,
 } from "../../../shared/types/index.ts";
 import { showFieldError } from "../components/form-field.ts";
@@ -72,6 +73,11 @@ export async function initializeVisualizerPage(
   const metricValid = document.querySelector<HTMLElement>("#tree-stat-valid")!;
 
   const status = document.querySelector<HTMLParagraphElement>("#tree-status")!;
+  const playbackStep = document.querySelector<HTMLElement>("#tree-playback-step")!;
+  const playbackNote = document.querySelector<HTMLParagraphElement>("#tree-playback-note")!;
+  const stepPrevButton = document.querySelector<HTMLButtonElement>("#tree-step-prev")!;
+  const stepNextButton = document.querySelector<HTMLButtonElement>("#tree-step-next")!;
+  const stepCurrentButton = document.querySelector<HTMLButtonElement>("#tree-step-current")!;
   const canvasWrap = document.querySelector<HTMLDivElement>("#tree-canvas-wrap")!;
   const inspector = document.querySelector<HTMLDivElement>("#tree-node-inspector")!;
 
@@ -87,8 +93,38 @@ export async function initializeVisualizerPage(
   probeDate.value = todayManilaDateString();
 
   let latestSnapshot: FacilityTreeSnapshotView | undefined;
+  let frameIndex = 0;
   let selectedNodeId: string | null = null;
   let activeLookup: FacilityTreeLookupView | null = null;
+
+  function getFrames(): FacilityTreePlaybackFrame[] {
+    if (!latestSnapshot) return [];
+    if (latestSnapshot.playbackFrames && latestSnapshot.playbackFrames.length > 0) {
+      return latestSnapshot.playbackFrames;
+    }
+    return [
+      {
+        operation: "Current tree",
+        size: latestSnapshot.size,
+        height: latestSnapshot.height,
+        blackHeight: latestSnapshot.blackHeight,
+        invariantsValid: latestSnapshot.invariantsValid,
+        rootId: latestSnapshot.rootId,
+        nodes: latestSnapshot.nodes,
+      },
+    ];
+  }
+
+  function getActiveFrame(): { frame: FacilityTreePlaybackFrame; isFinal: boolean; total: number } | undefined {
+    const frames = getFrames();
+    if (frames.length === 0) return undefined;
+    const clamped = Math.max(0, Math.min(frameIndex, frames.length - 1));
+    return {
+      frame: frames[clamped],
+      isFinal: clamped === frames.length - 1,
+      total: frames.length,
+    };
+  }
 
   function setFacilities(facilities: Facility[]): void {
     const previous = facilitySelect.value;
@@ -117,8 +153,32 @@ export async function initializeVisualizerPage(
     facilitySelect.disabled = true;
   }
 
+  function renderPlaybackControls(): void {
+    const active = getActiveFrame();
+    if (!active) {
+      playbackStep.textContent = "No tree loaded";
+      playbackNote.textContent = "";
+      stepPrevButton.disabled = true;
+      stepNextButton.disabled = true;
+      stepCurrentButton.disabled = true;
+      return;
+    }
+
+    const stepNumber = Math.min(frameIndex, active.total - 1) + 1;
+    playbackStep.textContent = `${active.frame.operation} · Step ${stepNumber} of ${active.total}`;
+    playbackNote.textContent = active.isFinal
+      ? active.frame.invariantsValid
+        ? "Current tree passes all Red-Black Tree invariants."
+        : "Current tree failed invariant verification."
+      : "Intermediate balancing state — invariants are verified on the final step.";
+    stepPrevButton.disabled = stepNumber <= 1;
+    stepNextButton.disabled = active.isFinal;
+    stepCurrentButton.disabled = active.isFinal;
+  }
+
   function renderMetrics(): void {
-    if (!latestSnapshot) {
+    const active = getActiveFrame();
+    if (!active) {
       metricSize.textContent = "–";
       metricHeight.textContent = "–";
       metricBlackHeight.textContent = "–";
@@ -126,11 +186,14 @@ export async function initializeVisualizerPage(
       metricValid.textContent = "–";
       return;
     }
-    metricSize.textContent = String(latestSnapshot.size);
-    metricHeight.textContent = String(latestSnapshot.height);
-    metricBlackHeight.textContent = String(latestSnapshot.blackHeight);
-    metricRoot.textContent = latestSnapshot.rootId ?? "NIL (empty)";
-    metricValid.textContent = latestSnapshot.invariantsValid ? "Verified" : "Invalid";
+    const { frame, isFinal } = active;
+    metricSize.textContent = String(frame.size);
+    metricHeight.textContent = String(frame.height);
+    metricBlackHeight.textContent = String(frame.blackHeight);
+    metricRoot.textContent = frame.rootId ?? "NIL (empty)";
+    metricValid.textContent = isFinal
+      ? (frame.invariantsValid ? "Verified" : "Invalid")
+      : "In progress";
   }
 
   function renderInspector(): void {
@@ -139,7 +202,8 @@ export async function initializeVisualizerPage(
     heading.textContent = "Selected node inspector";
     inspector.append(heading);
 
-    if (!latestSnapshot || latestSnapshot.nodes.length === 0) {
+    const active = getActiveFrame();
+    if (!active || active.frame.nodes.length === 0) {
       const empty = document.createElement("p");
       empty.className = "slot-empty";
       empty.textContent = "This facility tree currently has 0 active intervals (root points to the black NIL sentinel).";
@@ -147,9 +211,10 @@ export async function initializeVisualizerPage(
       return;
     }
 
-    const node = latestSnapshot.nodes.find(n => n.key.id === selectedNodeId)
-      ?? latestSnapshot.nodes.find(n => n.key.id === latestSnapshot!.rootId)
-      ?? latestSnapshot.nodes[0];
+    const { frame } = active;
+    const node = frame.nodes.find(n => n.key.id === selectedNodeId)
+      ?? frame.nodes.find(n => n.key.id === frame.rootId)
+      ?? frame.nodes[0];
     selectedNodeId = node.key.id;
 
     const dl = document.createElement("dl");
@@ -223,9 +288,11 @@ export async function initializeVisualizerPage(
 
   function renderDiagram(): void {
     canvasWrap.replaceChildren();
-    if (!latestSnapshot) return;
+    const active = getActiveFrame();
+    if (!active) return;
+    const { frame, isFinal } = active;
 
-    if (latestSnapshot.size === 0 || !latestSnapshot.rootId) {
+    if (frame.size === 0 || !frame.rootId) {
       const svg = createSvgElement("svg", {
         width: 380,
         height: 150,
@@ -265,7 +332,7 @@ export async function initializeVisualizerPage(
       return;
     }
 
-    const byId = new Map(latestSnapshot.nodes.map(node => [node.key.id, node]));
+    const byId = new Map(frame.nodes.map(node => [node.key.id, node]));
     const includeNil = showNilToggle.checked;
     const hStep = includeNil ? 88 : 132;
     const vStep = 104;
@@ -328,7 +395,7 @@ export async function initializeVisualizerPage(
       return current;
     }
 
-    layoutSubtree(latestSnapshot.rootId, 0, undefined, undefined);
+    layoutSubtree(frame.rootId, 0, undefined, undefined);
 
     const width = Math.max(540, padX * 2 + Math.max(0, slotIndex - 1) * hStep);
     const height = padY * 2 + maxDepth * vStep + 26;
@@ -338,7 +405,7 @@ export async function initializeVisualizerPage(
       height,
       viewBox: `0 0 ${width} ${height}`,
       role: "img",
-      "aria-label": `Red-Black Tree with ${latestSnapshot.size} nodes and black height ${latestSnapshot.blackHeight}`,
+      "aria-label": `Red-Black Tree with ${frame.size} nodes and black height ${frame.blackHeight}`,
     });
 
     // Draw parent-child edges first
@@ -412,9 +479,9 @@ export async function initializeVisualizerPage(
       });
 
       const isSelected = node.key.id === selectedNodeId;
-      const isConflict = activeLookup?.conflictId === node.key.id;
-      const isPred = activeLookup?.predecessorId === node.key.id;
-      const isSucc = activeLookup?.successorId === node.key.id;
+      const isConflict = isFinal && activeLookup?.conflictId === node.key.id;
+      const isPred = isFinal && activeLookup?.predecessorId === node.key.id;
+      const isSucc = isFinal && activeLookup?.successorId === node.key.id;
 
       if (isConflict || isPred || isSucc || isSelected) {
         const ringColor = isConflict
@@ -490,6 +557,7 @@ export async function initializeVisualizerPage(
   }
 
   function renderAll(): void {
+    renderPlaybackControls();
     renderMetrics();
     renderInspector();
     renderDiagram();
@@ -500,12 +568,15 @@ export async function initializeVisualizerPage(
     const facilityId = Number(facilitySelect.value);
     if (!facilityId) {
       latestSnapshot = undefined;
+      frameIndex = 0;
       renderAll();
       return;
     }
 
     try {
       latestSnapshot = await getFacilityTree(facilityId);
+      const frames = getFrames();
+      frameIndex = Math.max(0, frames.length - 1);
       if (
         selectedNodeId &&
         !latestSnapshot.nodes.some(node => node.key.id === selectedNodeId)
@@ -539,6 +610,34 @@ export async function initializeVisualizerPage(
     void refresh();
   });
 
+  stepPrevButton.addEventListener("click", () => {
+    if (frameIndex <= 0) return;
+    frameIndex -= 1;
+    renderPlaybackControls();
+    renderMetrics();
+    renderInspector();
+    renderDiagram();
+  });
+
+  stepNextButton.addEventListener("click", () => {
+    const frames = getFrames();
+    if (frameIndex >= frames.length - 1) return;
+    frameIndex += 1;
+    renderPlaybackControls();
+    renderMetrics();
+    renderInspector();
+    renderDiagram();
+  });
+
+  stepCurrentButton.addEventListener("click", () => {
+    const frames = getFrames();
+    frameIndex = Math.max(0, frames.length - 1);
+    renderPlaybackControls();
+    renderMetrics();
+    renderInspector();
+    renderDiagram();
+  });
+
   probeForm.addEventListener("input", () => {
     probeEnd.setCustomValidity("");
     probeStatus.textContent = "";
@@ -560,6 +659,10 @@ export async function initializeVisualizerPage(
 
     try {
       activeLookup = await lookupFacilityTree(facilityId, startMs!, endMs!);
+      const frames = getFrames();
+      frameIndex = Math.max(0, frames.length - 1);
+      renderPlaybackControls();
+      renderMetrics();
       const summaryParts = [
         `predecessor: ${activeLookup.predecessorId ?? "NIL"}`,
         `successor: ${activeLookup.successorId ?? "NIL"}`,

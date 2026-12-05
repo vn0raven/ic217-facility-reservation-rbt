@@ -328,3 +328,37 @@ test("exports immutable structural snapshots and records rotation/recolor operat
   assert.equal(afterDelete.size, 3);
   assert.equal(afterDelete.invariantsValid, true);
 });
+
+test("captures intermediate rotation, recolor, and deletion playback frames when enabled", () => {
+  const tree = new RedBlackTree<ScheduleKey, string>(compareScheduleKeys, undefined, {
+    captureFrames: true,
+  });
+
+  tree.insert(key(100, "academic:1"), "first");
+  tree.insert(key(200, "academic:2"), "second");
+  tree.insert(key(300, "academic:3"), "third");
+
+  const insertFrames = tree.getLastOperationFrames();
+  assert.equal(insertFrames[0].operation, "Before operation");
+  assert.equal(insertFrames[0].snapshot.rootKey?.start, 100);
+  assert(insertFrames.some(frame => frame.operation === "Insert red node"));
+  assert(insertFrames.some(frame => frame.operation === "Recolor nodes"));
+  assert(
+    insertFrames.some(
+      frame => frame.operation === "Rotate left" && frame.snapshot.rootKey?.start === 200,
+    ),
+  );
+  const finalInsert = insertFrames.at(-1)!;
+  assert.equal(finalInsert.operation, "Insertion complete");
+  assert.equal(finalInsert.snapshot.invariantsValid, true);
+
+  assert.equal(tree.delete(key(200, "academic:2")), true);
+  const deleteFrames = tree.getLastOperationFrames();
+  assert.equal(deleteFrames[0].operation, "Before operation");
+  assert.equal(deleteFrames[0].snapshot.rootKey?.start, 200);
+  assert(deleteFrames.some(frame => frame.operation === "Remove node"));
+  const finalDelete = deleteFrames.at(-1)!;
+  assert.equal(finalDelete.operation, "Deletion complete");
+  assert.equal(finalDelete.snapshot.invariantsValid, true);
+  assert.notEqual(finalDelete.snapshot.rootKey?.start, 200);
+});

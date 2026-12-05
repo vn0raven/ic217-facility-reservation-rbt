@@ -52,7 +52,16 @@ export interface Reservation extends ScheduleInterval {
   userId: number;
   purpose: string;
   status: ReservationStatus;
+  replacesReservationId: number | null;
   createdAt: number;
+}
+
+export interface RescheduleReservationInput {
+  actorUserId: number;
+  facilityId: number;
+  start: number;
+  end: number;
+  purpose: string;
 }
 
 export interface CreateReservationInput {
@@ -76,6 +85,14 @@ export interface AcademicScheduleBlock extends ScheduleInterval {
 }
 
 export interface CreateAcademicBlockInput {
+  actorUserId: number;
+  facilityId: number;
+  title: string;
+  start: number;
+  end: number;
+}
+
+export interface UpdateAcademicBlockInput {
   actorUserId: number;
   facilityId: number;
   title: string;
@@ -139,6 +156,16 @@ export interface FacilityTreeOperationEntry {
   steps: string[];
 }
 
+export interface FacilityTreePlaybackFrame {
+  operation: string;
+  size: number;
+  height: number;
+  blackHeight: number;
+  invariantsValid: boolean;
+  rootId: string | null;
+  nodes: FacilityTreeNodeView[];
+}
+
 export interface FacilityTreeSnapshotView {
   facilityId: number;
   size: number;
@@ -148,6 +175,7 @@ export interface FacilityTreeSnapshotView {
   rootId: string | null;
   nodes: FacilityTreeNodeView[];
   operations: FacilityTreeOperationEntry[];
+  playbackFrames: FacilityTreePlaybackFrame[];
 }
 
 export interface FacilityTreeLookupView {

@@ -11,8 +11,10 @@ import type {
   FacilityTreeLookupView,
   FacilityTreeSnapshotView,
   HealthResponse,
+  RescheduleReservationInput,
   Reservation,
   ReservationStatus,
+  UpdateAcademicBlockInput,
   UpdateFacilityInput,
   UpdateReservationStatusInput,
   User,
@@ -118,6 +120,17 @@ export function deleteAcademicBlock(
   });
 }
 
+export function updateAcademicBlock(
+  id: number,
+  input: UpdateAcademicBlockInput,
+): Promise<AcademicScheduleBlock> {
+  return requestApi<AcademicScheduleBlock>(`/api/academic-blocks/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
 export function getReservations(filters?: {
   facilityId?: number;
   userId?: number;
@@ -145,6 +158,17 @@ export function updateReservationStatus(
 ): Promise<Reservation> {
   return requestApi<Reservation>(`/api/reservations/${id}/status`, {
     method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function rescheduleReservation(
+  id: number,
+  input: RescheduleReservationInput,
+): Promise<Reservation> {
+  return requestApi<Reservation>(`/api/reservations/${id}/reschedule`, {
+    method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });

@@ -5,11 +5,13 @@ import type {
   AvailabilityCheckResult,
   FacilityScheduleItem,
   FacilityTreeNodeView,
+  FacilityTreePlaybackFrame,
   FacilityTreeSnapshotView,
   HealthResponse,
   ReservationAction,
   ReservationStatus,
 } from "../../shared/types/index.ts";
+import type { ScheduleKey, TreeSnapshot } from "../../src/structures/red-black-tree.ts";
 import type { createRepositories } from "./repositories.ts";
 import { createScheduleIndex } from "./schedule-index.ts";
 import type { ScheduledRecord } from "./schedule-index.ts";
@@ -309,22 +311,37 @@ export function createApp(
     const facility = repositories.getFacility(id);
     if (!facility) return fail(response, 404, "FACILITY_NOT_FOUND", "Facility not found.");
 
-    const { snapshot, operations } = scheduleIndex.exportFacilitySnapshot(id);
-    const nodes: FacilityTreeNodeView[] = [];
-    for (const node of snapshot.nodes) {
-      const hydrated = hydrateScheduleRecord(node.value);
-      if (!hydrated) continue;
-      nodes.push({
-        key: { start: node.key.start, id: node.key.id },
-        color: node.color,
-        parentId: node.parentKey?.id ?? null,
-        leftId: node.leftKey?.id ?? null,
-        rightId: node.rightKey?.id ?? null,
-        depth: node.depth,
-        blackDepth: node.blackDepth,
-        item: hydrated,
-      });
-    }
+    const hydrateSnapshotNodes = (
+      snap: TreeSnapshot<ScheduleKey, ScheduledRecord>,
+    ): FacilityTreeNodeView[] => {
+      const hydratedNodes: FacilityTreeNodeView[] = [];
+      for (const node of snap.nodes) {
+        const hydrated = hydrateScheduleRecord(node.value);
+        if (!hydrated) continue;
+        hydratedNodes.push({
+          key: { start: node.key.start, id: node.key.id },
+          color: node.color,
+          parentId: node.parentKey?.id ?? null,
+          leftId: node.leftKey?.id ?? null,
+          rightId: node.rightKey?.id ?? null,
+          depth: node.depth,
+          blackDepth: node.blackDepth,
+          item: hydrated,
+        });
+      }
+      return hydratedNodes;
+    };
+
+    const { snapshot, operations, playbackFrames } = scheduleIndex.exportFacilitySnapshot(id);
+    const frames: FacilityTreePlaybackFrame[] = playbackFrames.map(frame => ({
+      operation: frame.operation,
+      size: frame.snapshot.size,
+      height: frame.snapshot.height,
+      blackHeight: frame.snapshot.blackHeight,
+      invariantsValid: frame.snapshot.invariantsValid,
+      rootId: frame.snapshot.rootKey?.id ?? null,
+      nodes: hydrateSnapshotNodes(frame.snapshot),
+    }));
 
     const payload: FacilityTreeSnapshotView = {
       facilityId: id,
@@ -333,8 +350,9 @@ export function createApp(
       blackHeight: snapshot.blackHeight,
       invariantsValid: snapshot.invariantsValid,
       rootId: snapshot.rootKey?.id ?? null,
-      nodes,
+      nodes: hydrateSnapshotNodes(snapshot),
       operations,
+      playbackFrames: frames,
     };
     send(response, payload);
   });
@@ -498,6 +516,98 @@ export function createApp(
     send(response, created, 201);
   });
 
+  app.patch("/api/academic-blocks/:id", (request, response) => {
+    const id = positiveIdFromQuery(request.params.id);
+    if (id === undefined) {
+      return fail(response, 400, "INVALID_ID", "Academic block ID must be a positive safe integer.");
+    }
+    if (Object.keys(request.query).length > 0) {
+      return fail(response, 400, "INVALID_QUERY", "Academic block updates do not accept query parameters.");
+    }
+    if (!isPlainObject(request.body)) {
+      return fail(response, 400, "INVALID_BODY", "Request body must be a JSON object.");
+    }
+    const actorUserId = positiveInteger(request.body.actorUserId);
+    const facilityId = positiveInteger(request.body.facilityId);
+    if (actorUserId === undefined || facilityId === undefined) {
+      return fail(
+        response,
+        400,
+        "INVALID_BODY",
+        "actorUserId and facilityId must be positive safe integers.",
+      );
+    }
+
+    const start = nonNegativeTimestamp(request.body.start);
+    const end = nonNegativeTimestamp(request.body.end);
+    if (start === undefined || end === undefined || end <= start) {
+      return fail(
+        response,
+        400,
+        "INVALID_INTERVAL",
+        "start and end must be non-negative UTC millisecond timestamps with end after start.",
+      );
+    }
+
+    if (typeof request.body.title !== "string") {
+      return fail(response, 400, "INVALID_TITLE", "Academic block title is required.");
+    }
+    const title = request.body.title.trim();
+    if (title.length < 1 || title.length > 120) {
+      return fail(response, 400, "INVALID_TITLE", "Academic block title must be 1 to 120 characters.");
+    }
+
+    const updated = repositories.runInTransaction(() => {
+      const actor = repositories.getUser(actorUserId);
+      if (!actor) throw new HttpError(404, "USER_NOT_FOUND", "Acting user was not found.");
+      if (actor.role !== "personnel") {
+        throw new HttpError(
+          403,
+          "FORBIDDEN",
+          "Only department personnel can edit academic class schedule blocks.",
+        );
+      }
+
+      const existing = repositories.getAcademicBlock(id);
+      if (!existing) {
+        throw new HttpError(404, "ACADEMIC_BLOCK_NOT_FOUND", "Academic schedule block not found.");
+      }
+
+      const facility = repositories.getFacility(facilityId);
+      if (!facility) throw new HttpError(404, "FACILITY_NOT_FOUND", "Facility not found.");
+      if (!facility.active) {
+        throw new HttpError(
+          409,
+          "FACILITY_INACTIVE",
+          "Academic schedule blocks cannot be moved to an inactive facility.",
+        );
+      }
+
+      const conflict = scheduleIndex.findConflict(
+        facilityId,
+        start,
+        end,
+        existing.facilityId === facilityId ? { kind: "academic", recordId: id } : undefined,
+      );
+      if (conflict) {
+        const reason = conflict.kind === "academic"
+          ? "an existing academic schedule block"
+          : "an approved reservation";
+        throw new HttpError(
+          409,
+          "SCHEDULE_CONFLICT",
+          `Cannot update this block because it overlaps ${reason}.`,
+        );
+      }
+
+      const next = repositories.updateAcademicBlock(id, { facilityId, title, start, end })!;
+      scheduleIndex.replaceAcademicBlock(existing, next);
+      return next;
+    });
+
+    send(response, updated);
+  });
+
   app.delete("/api/academic-blocks/:id", (request, response) => {
     const id = positiveIdFromQuery(request.params.id);
     if (id === undefined) {
@@ -648,6 +758,97 @@ export function createApp(
     send(response, created, 201);
   });
 
+  app.post("/api/reservations/:id/reschedule", (request, response) => {
+    const id = positiveIdFromQuery(request.params.id);
+    if (id === undefined) {
+      return fail(response, 400, "INVALID_ID", "Reservation ID must be a positive safe integer.");
+    }
+    if (!isPlainObject(request.body)) {
+      return fail(response, 400, "INVALID_BODY", "Request body must be a JSON object.");
+    }
+
+    const actorUserId = positiveInteger(request.body.actorUserId);
+    const facilityId = positiveInteger(request.body.facilityId);
+    if (actorUserId === undefined || facilityId === undefined) {
+      return fail(
+        response,
+        400,
+        "INVALID_BODY",
+        "actorUserId and facilityId must be positive safe integers.",
+      );
+    }
+
+    const start = nonNegativeTimestamp(request.body.start);
+    const end = nonNegativeTimestamp(request.body.end);
+    if (start === undefined || end === undefined || end <= start) {
+      return fail(
+        response,
+        400,
+        "INVALID_INTERVAL",
+        "start and end must be non-negative UTC millisecond timestamps with end after start.",
+      );
+    }
+
+    if (typeof request.body.purpose !== "string") {
+      return fail(response, 400, "INVALID_PURPOSE", "Reservation purpose is required.");
+    }
+    const purpose = request.body.purpose.trim();
+    if (purpose.length < 1 || purpose.length > 250) {
+      return fail(response, 400, "INVALID_PURPOSE", "Reservation purpose must be 1 to 250 characters.");
+    }
+
+    const created = repositories.runInTransaction(() => {
+      const actor = repositories.getUser(actorUserId);
+      if (!actor) throw new HttpError(404, "USER_NOT_FOUND", "Acting user was not found.");
+
+      const existing = repositories.getReservation(id);
+      if (!existing) throw new HttpError(404, "RESERVATION_NOT_FOUND", "Reservation not found.");
+
+      if (actor.role === "personnel" || actor.id !== existing.userId) {
+        throw new HttpError(
+          403,
+          "FORBIDDEN",
+          "Only the original non-personnel requester can request a reschedule.",
+        );
+      }
+      if (existing.status !== "confirmed") {
+        throw new HttpError(
+          409,
+          "INVALID_STATUS_TRANSITION",
+          "Only approved reservations can be rescheduled.",
+        );
+      }
+      if (repositories.hasPendingReplacement(existing.id)) {
+        throw new HttpError(
+          409,
+          "RESCHEDULE_PENDING",
+          "A reschedule request is already pending for this reservation.",
+        );
+      }
+
+      const facility = repositories.getFacility(facilityId);
+      if (!facility) throw new HttpError(404, "FACILITY_NOT_FOUND", "Facility not found.");
+      if (!facility.active) {
+        throw new HttpError(
+          409,
+          "FACILITY_INACTIVE",
+          "Reservations cannot be rescheduled to an inactive facility.",
+        );
+      }
+
+      return repositories.createReservation({
+        userId: actor.id,
+        facilityId,
+        start,
+        end,
+        purpose,
+        replacesReservationId: existing.id,
+      });
+    });
+
+    send(response, created, 201);
+  });
+
   app.patch("/api/reservations/:id/status", (request, response) => {
     const id = positiveIdFromQuery(request.params.id);
     if (id === undefined) {
@@ -700,6 +901,41 @@ export function createApp(
             );
           }
 
+          if (existing.replacesReservationId !== null) {
+            const previous = repositories.getReservation(existing.replacesReservationId);
+            if (!previous || previous.status !== "confirmed") {
+              throw new HttpError(
+                409,
+                "INVALID_STATUS_TRANSITION",
+                "The original reservation is no longer approved.",
+              );
+            }
+
+            const conflict = scheduleIndex.findConflict(
+              existing.facilityId,
+              existing.start,
+              existing.end,
+              previous.facilityId === existing.facilityId
+                ? { kind: "reservation", recordId: previous.id }
+                : undefined,
+            );
+            if (conflict) {
+              const reason = conflict.kind === "academic"
+                ? "an academic schedule block"
+                : "another approved reservation";
+              throw new HttpError(
+                409,
+                "SCHEDULE_CONFLICT",
+                `Cannot approve because this time slot overlaps ${reason}.`,
+              );
+            }
+
+            repositories.updateReservationStatus(previous.id, "cancelled");
+            const confirmed = repositories.updateReservationStatus(id, "confirmed")!;
+            scheduleIndex.replaceConfirmedReservation(previous, confirmed);
+            return confirmed;
+          }
+
           const conflict = scheduleIndex.findConflict(existing.facilityId, existing.start, existing.end);
           if (conflict) {
             const reason = conflict.kind === "academic"
@@ -738,6 +974,7 @@ export function createApp(
       const cancelled = repositories.updateReservationStatus(id, "cancelled")!;
       if (existing.status === "confirmed") {
         scheduleIndex.removeConfirmedReservation(existing);
+        repositories.cancelPendingReplacements(existing.id);
       }
       return cancelled;
     });

@@ -52,17 +52,24 @@ export function createRepositories(db: Database.Database) {
     start_ms AS start,
     end_ms AS end,
     status,
+    replaces_reservation_id AS replacesReservationId,
     created_at_ms AS createdAt
   `;
   const reservationById = db.prepare<[number], Reservation>(
     `SELECT ${reservationColumns} FROM reservations WHERE id = ?`,
   );
-  const insertReservation = db.prepare<[number, number, string, number, number, number]>(
-    `INSERT INTO reservations (user_id, facility_id, purpose, start_ms, end_ms, created_at_ms)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+  const insertReservation = db.prepare<[number, number, string, number, number, number | null, number]>(
+    `INSERT INTO reservations (user_id, facility_id, purpose, start_ms, end_ms, replaces_reservation_id, created_at_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
   const updateStatus = db.prepare<[ReservationStatus, number]>(
     "UPDATE reservations SET status = ? WHERE id = ?",
+  );
+  const pendingReplacementCheck = db.prepare<[number], { hit: number }>(
+    "SELECT 1 AS hit FROM reservations WHERE replaces_reservation_id = ? AND status = 'pending' LIMIT 1",
+  );
+  const cancelPendingReplacementsQuery = db.prepare<[number]>(
+    "UPDATE reservations SET status = 'cancelled' WHERE replaces_reservation_id = ? AND status = 'pending'",
   );
 
   const academicColumns = "id, facility_id AS facilityId, title, start_ms AS start, end_ms AS end";
@@ -78,6 +85,11 @@ export function createRepositories(db: Database.Database) {
   const insertAcademicBlock = db.prepare<[number, string, number, number]>(
     `INSERT INTO academic_schedule_blocks (facility_id, title, start_ms, end_ms)
      VALUES (?, ?, ?, ?)`,
+  );
+  const updateAcademicBlockRow = db.prepare<[number, string, number, number, number]>(
+    `UPDATE academic_schedule_blocks
+     SET facility_id = ?, title = ?, start_ms = ?, end_ms = ?
+     WHERE id = ?`,
   );
   const removeAcademicBlock = db.prepare<[number]>(
     "DELETE FROM academic_schedule_blocks WHERE id = ?",
@@ -150,7 +162,9 @@ export function createRepositories(db: Database.Database) {
         )
         .all(...params);
     },
-    createReservation(input: CreateReservationInput & { createdAt?: number }): Reservation {
+    createReservation(
+      input: CreateReservationInput & { createdAt?: number; replacesReservationId?: number | null },
+    ): Reservation {
       const createdAt = input.createdAt ?? Date.now();
       const info = insertReservation.run(
         input.userId,
@@ -158,6 +172,7 @@ export function createRepositories(db: Database.Database) {
         input.purpose.trim(),
         input.start,
         input.end,
+        input.replacesReservationId ?? null,
         createdAt,
       );
       return reservationById.get(Number(info.lastInsertRowid))!;
@@ -166,6 +181,12 @@ export function createRepositories(db: Database.Database) {
       const result = updateStatus.run(status, id);
       if (result.changes === 0) return undefined;
       return reservationById.get(id);
+    },
+    hasPendingReplacement(reservationId: number): boolean {
+      return Boolean(pendingReplacementCheck.get(reservationId));
+    },
+    cancelPendingReplacements(reservationId: number): void {
+      cancelPendingReplacementsQuery.run(reservationId);
     },
     getAcademicBlock: (id: number) => academicBlockById.get(id),
     listAcademicBlocks: (facilityId?: number) =>
@@ -183,6 +204,20 @@ export function createRepositories(db: Database.Database) {
         input.end,
       );
       return academicBlockById.get(Number(info.lastInsertRowid))!;
+    },
+    updateAcademicBlock(
+      id: number,
+      input: { facilityId: number; title: string; start: number; end: number },
+    ): AcademicScheduleBlock | undefined {
+      const result = updateAcademicBlockRow.run(
+        input.facilityId,
+        input.title.trim(),
+        input.start,
+        input.end,
+        id,
+      );
+      if (result.changes === 0) return undefined;
+      return academicBlockById.get(id);
     },
     deleteAcademicBlock(id: number): AcademicScheduleBlock | undefined {
       const existing = academicBlockById.get(id);

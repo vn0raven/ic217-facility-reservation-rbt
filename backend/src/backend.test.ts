@@ -112,6 +112,7 @@ test("repositories, constraints, and Phase 2 read HTTP endpoints remain backward
       start: 1000,
       end: 2000,
       status: "confirmed",
+      replacesReservationId: null,
       createdAt: 500,
     };
     const block = { id: 1, facilityId: 1, title: "Class", start: 2000, end: 3000 };
@@ -760,6 +761,244 @@ test("supports Phase 5 facility management, live RBT snapshot export, and neighb
       assert.equal(hitLookup.json.data.predecessorId, `reservation:${r2.json.data.id}`);
       assert.equal(hitLookup.json.data.conflictId, `reservation:${r2.json.data.id}`);
       assert.equal(b1.status, 201);
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    }
+  } finally {
+    db.close();
+  }
+});
+
+test("supports reservation rescheduling, in-place academic block edits, and RBT playback frames", async () => {
+  const db = openDatabase(":memory:");
+  try {
+    seedDemoData(db);
+    const repos = createRepositories(db);
+    const scheduleIndex = createScheduleIndex(repos);
+    const users = repos.listUsers();
+    const student = users.find(u => u.role === "student")!;
+    const faculty = users.find(u => u.role === "faculty")!;
+    const personnel = users.find(u => u.role === "personnel")!;
+    const lab = repos.listFacilities().find(f => f.active)!;
+
+    const server = createApp(repos, scheduleIndex).listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    assert(address && typeof address !== "string");
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    async function request(method: string, path: string, body?: unknown) {
+      const response = await fetch(`${baseUrl}/api/${path}`, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return { status: response.status, json: await response.json() };
+    }
+
+    try {
+      const created = await request("POST", "reservations", {
+        userId: student.id,
+        facilityId: lab.id,
+        start: 1000,
+        end: 2000,
+        purpose: "Original session",
+      });
+      assert.equal(created.status, 201);
+      const originalId = created.json.data.id as number;
+      await request("PATCH", `reservations/${originalId}/status`, {
+        actorUserId: personnel.id,
+        action: "approve",
+      });
+
+      const block = await request("POST", "academic-blocks", {
+        actorUserId: personnel.id,
+        facilityId: lab.id,
+        title: "CS 212 Lecture",
+        start: 3000,
+        end: 4000,
+      });
+      assert.equal(block.status, 201);
+      const blockId = block.json.data.id as number;
+
+      // Non-owner and personnel cannot reschedule; overlapping edit-block is rejected
+      const forbiddenReschedule = await request("POST", `reservations/${originalId}/reschedule`, {
+        actorUserId: faculty.id,
+        facilityId: lab.id,
+        start: 5000,
+        end: 6000,
+        purpose: "Hijack",
+      });
+      assert.equal(forbiddenReschedule.status, 403);
+
+      const personnelReschedule = await request("POST", `reservations/${originalId}/reschedule`, {
+        actorUserId: personnel.id,
+        facilityId: lab.id,
+        start: 5000,
+        end: 6000,
+        purpose: "Personnel attempt",
+      });
+      assert.equal(personnelReschedule.status, 403);
+
+      const forbiddenBlockEdit = await request("PATCH", `academic-blocks/${blockId}`, {
+        actorUserId: student.id,
+        facilityId: lab.id,
+        title: "Student edit",
+        start: 3500,
+        end: 4500,
+      });
+      assert.equal(forbiddenBlockEdit.status, 403);
+
+      const overlapBlockEdit = await request("PATCH", `academic-blocks/${blockId}`, {
+        actorUserId: personnel.id,
+        facilityId: lab.id,
+        title: "Overlaps student booking",
+        start: 1500,
+        end: 3500,
+      });
+      assert.equal(overlapBlockEdit.status, 409);
+
+      // Self-overlapping time shift on the same academic block succeeds
+      const shiftedBlockEdit = await request("PATCH", `academic-blocks/${blockId}`, {
+        actorUserId: personnel.id,
+        facilityId: lab.id,
+        title: "CS 212 Shifted",
+        start: 3500,
+        end: 4500,
+      });
+      assert.equal(shiftedBlockEdit.status, 200);
+      assert.equal(shiftedBlockEdit.json.data.start, 3500);
+      assert.equal(scheduleIndex.hasAcademicBlock(lab.id, blockId, 3500), true);
+
+      // Conflicting reschedule fails on approval while keeping original confirmed
+      const badReschedule = await request("POST", `reservations/${originalId}/reschedule`, {
+        actorUserId: student.id,
+        facilityId: lab.id,
+        start: 3800,
+        end: 4600,
+        purpose: "Conflicts with CS 212",
+      });
+      assert.equal(badReschedule.status, 201);
+      const badId = badReschedule.json.data.id as number;
+
+      const dupReschedule = await request("POST", `reservations/${originalId}/reschedule`, {
+        actorUserId: student.id,
+        facilityId: lab.id,
+        start: 5000,
+        end: 6000,
+        purpose: "Duplicate pending",
+      });
+      assert.equal(dupReschedule.status, 409);
+
+      const badApprove = await request("PATCH", `reservations/${badId}/status`, {
+        actorUserId: personnel.id,
+        action: "approve",
+      });
+      assert.equal(badApprove.status, 409);
+      assert.equal(repos.getReservation(originalId)?.status, "confirmed");
+
+      // Withdraw conflicting replacement, then submit a self-overlapping shift [1500, 2500)
+      await request("PATCH", `reservations/${badId}/status`, {
+        actorUserId: student.id,
+        action: "cancel",
+      });
+
+      const goodReschedule = await request("POST", `reservations/${originalId}/reschedule`, {
+        actorUserId: student.id,
+        facilityId: lab.id,
+        start: 1500,
+        end: 2500,
+        purpose: "Shifted session",
+      });
+      assert.equal(goodReschedule.status, 201);
+      const replacementId = goodReschedule.json.data.id as number;
+      assert.equal(goodReschedule.json.data.replacesReservationId, originalId);
+
+      const approvedSwap = await request("PATCH", `reservations/${replacementId}/status`, {
+        actorUserId: personnel.id,
+        action: "approve",
+      });
+      assert.equal(approvedSwap.status, 200);
+      assert.equal(approvedSwap.json.data.status, "confirmed");
+      assert.equal(repos.getReservation(originalId)?.status, "cancelled");
+      assert.equal(scheduleIndex.hasReservation(lab.id, originalId, 1000), false);
+      assert.equal(scheduleIndex.hasReservation(lab.id, replacementId, 1500), true);
+
+      const swapTree = await request("GET", `facilities/${lab.id}/tree`);
+      assert.equal(swapTree.status, 200);
+      assert(
+        swapTree.json.data.playbackFrames.some(
+          (f: { operation: string }) => f.operation === "Remove node",
+        ),
+      );
+      assert(
+        swapTree.json.data.playbackFrames.some(
+          (f: { operation: string }) => f.operation === "Insert red node",
+        ),
+      );
+
+      // Cancelling an approved reservation auto-cancels its pending replacement
+      const followUpReschedule = await request("POST", `reservations/${replacementId}/reschedule`, {
+        actorUserId: student.id,
+        facilityId: lab.id,
+        start: 6000,
+        end: 7000,
+        purpose: "Second reschedule",
+      });
+      assert.equal(followUpReschedule.status, 201);
+      const pendingFollowUpId = followUpReschedule.json.data.id as number;
+
+      await request("PATCH", `reservations/${replacementId}/status`, {
+        actorUserId: student.id,
+        action: "cancel",
+      });
+      assert.equal(repos.getReservation(pendingFollowUpId)?.status, "cancelled");
+
+      // Consecutive insertions expose Rotate left & Recolor nodes playback frames
+      const b1 = await request("POST", "academic-blocks", {
+        actorUserId: personnel.id,
+        facilityId: lab.id,
+        title: "Slot A",
+        start: 10000,
+        end: 10500,
+      });
+      const b2 = await request("POST", "academic-blocks", {
+        actorUserId: personnel.id,
+        facilityId: lab.id,
+        title: "Slot B",
+        start: 11000,
+        end: 11500,
+      });
+      assert.equal(b2.status, 201);
+      const afterB2Tree = await request("GET", `facilities/${lab.id}/tree`);
+      assert(
+        afterB2Tree.json.data.playbackFrames.some(
+          (f: { operation: string }) => f.operation === "Rotate left",
+        ),
+      );
+
+      const b3 = await request("POST", "academic-blocks", {
+        actorUserId: personnel.id,
+        facilityId: lab.id,
+        title: "Slot C",
+        start: 12000,
+        end: 12500,
+      });
+      assert.equal(b1.status, 201);
+      assert.equal(b3.status, 201);
+
+      const rotationTree = await request("GET", `facilities/${lab.id}/tree`);
+      assert(
+        rotationTree.json.data.playbackFrames.some(
+          (f: { operation: string }) => f.operation === "Recolor nodes",
+        ),
+      );
+
+      await request("DELETE", `academic-blocks/${b2.json.data.id}`, {
+        actorUserId: personnel.id,
+      });
+      const deletionTree = await request("GET", `facilities/${lab.id}/tree`);
+      assert.equal(deletionTree.json.data.playbackFrames.at(-1)?.operation, "Deletion complete");
     } finally {
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     }

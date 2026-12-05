@@ -56,6 +56,15 @@ export function manilaToUtcMs(date: string, time: string): number | undefined {
   return Number.isFinite(timestamp) ? timestamp : undefined;
 }
 
+/** Formats a UTC timestamp as Asia/Manila YYYY-MM-DD and HH:MM strings for form inputs. */
+export function utcMsToManilaDateAndTime(ms: number): { date: string; time: string } {
+  const shifted = new Date(ms + MANILA_OFFSET_MS);
+  return {
+    date: `${shifted.getUTCFullYear()}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(shifted.getUTCDate())}`,
+    time: `${pad2(shifted.getUTCHours())}:${pad2(shifted.getUTCMinutes())}`,
+  };
+}
+
 export function getManilaDayBounds(date: string): {
   date: string;
   start: number;

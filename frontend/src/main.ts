@@ -25,6 +25,9 @@ const studentDashboardView = document.querySelector<HTMLDivElement>("#student-da
 const defaultDashboardView = document.querySelector<HTMLDivElement>("#default-dashboard-view")!;
 const pages = document.querySelectorAll<HTMLElement>("#dashboard-screen main > section");
 const links = document.querySelectorAll<HTMLAnchorElement>(".navigation a");
+const approvalQueueLink = document.querySelector<HTMLAnchorElement>(
+  '.navigation a[data-page="approval-queue"]',
+)!;
 
 const apiStatus = document.querySelector<HTMLElement>("#api-status")!;
 const statFacilities = document.querySelector<HTMLElement>("#stat-facilities")!;
@@ -95,6 +98,12 @@ void (async () => {
   function renderDashboardView(): void {
     const actor = session.getActor();
     const isStudent = actor?.role === "student";
+    const isPersonnel = actor?.role === "personnel";
+
+    approvalQueueLink.hidden = !isPersonnel;
+    if (!isPersonnel && location.hash === "#approval-queue") {
+      location.hash = "#dashboard";
+    }
 
     dashboardScreen.classList.toggle("student-dashboard-mode", isStudent);
     studentDashboardView.hidden = !isStudent;

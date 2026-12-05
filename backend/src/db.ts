@@ -74,11 +74,11 @@ export function openDatabase(filename = databasePath): Database.Database {
 
   try {
     const initialVersion = db.pragma("user_version", { simple: true });
-    if (typeof initialVersion !== "number" || ![0, 1, 2].includes(initialVersion)) {
+    if (typeof initialVersion !== "number" || ![0, 1, 2, 3].includes(initialVersion)) {
       throw new Error(`Unsupported database schema version: ${String(initialVersion)}`);
     }
 
-    if (initialVersion < 2) {
+    if (initialVersion < 3) {
       const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
       db.pragma("foreign_keys = OFF");
       try {
@@ -159,6 +159,17 @@ export function openDatabase(filename = databasePath): Database.Database {
               CREATE INDEX reservations_by_facility_start ON reservations (facility_id, start_ms, id);
               CREATE INDEX reservations_by_user_start ON reservations (user_id, start_ms, id);
               PRAGMA user_version = 2;
+            `);
+            version = 2;
+          }
+
+          if (version === 2) {
+            db.exec(`
+              ALTER TABLE reservations
+                ADD COLUMN replaces_reservation_id INTEGER REFERENCES reservations(id);
+              CREATE INDEX IF NOT EXISTS reservations_by_replaces
+                ON reservations (replaces_reservation_id);
+              PRAGMA user_version = 3;
             `);
           }
 

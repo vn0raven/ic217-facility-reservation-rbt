@@ -28,6 +28,7 @@
             <a href="#schedule" data-page="schedule">Schedule</a>
             <a href="#reservation" data-page="reservation">Request facility</a>
             <a href="#reservations" data-page="reservations">Reservations</a>
+            <a href="#approval-queue" data-page="approval-queue" hidden>Approval Queue</a>
             <a href="#visualizer" data-page="visualizer">RBT Visualizer</a>
           </nav>
         </aside>
@@ -238,6 +239,13 @@
               <ul id="reservation-list" class="reservation-stack"></ul>
             </section>
 
+            <section id="approval-queue" aria-labelledby="approval-queue-title" hidden>
+              <h1 id="approval-queue-title" tabindex="-1">Approval Queue</h1>
+              <p id="approval-queue-hint" class="requester-banner"></p>
+              <p id="approval-queue-status" role="status">Loading pending requests…</p>
+              <ul id="approval-queue-list" class="reservation-stack"></ul>
+            </section>
+
             <section id="visualizer" aria-labelledby="visualizer-title" hidden>
               <h1 id="visualizer-title" tabindex="-1">Red-Black Tree visualizer</h1>
               <p>
@@ -286,6 +294,17 @@
               </div>
 
               <p id="tree-status" role="status"></p>
+              <div id="tree-playback-bar" class="panel playback-bar">
+                <div>
+                  <strong id="tree-playback-step" aria-live="polite">Current tree</strong>
+                  <p id="tree-playback-note" class="slot-meta"></p>
+                </div>
+                <div class="button-row">
+                  <button id="tree-step-prev" type="button" class="btn-secondary" disabled>Previous step</button>
+                  <button id="tree-step-next" type="button" class="btn-secondary" disabled>Next step</button>
+                  <button id="tree-step-current" type="button" class="btn-secondary" disabled>Current tree</button>
+                </div>
+              </div>
               <div id="tree-canvas-wrap" class="panel tree-canvas-wrap"></div>
 
               <div class="visualizer-grid">
@@ -326,6 +345,60 @@
                 <ol id="tree-operations-list" class="reservation-stack"></ol>
               </div>
             </section>
+
+            <dialog id="reschedule-dialog" class="modal-dialog" aria-labelledby="reschedule-dialog-title">
+              <form id="reschedule-form">
+                <h2 id="reschedule-dialog-title">Request a new schedule</h2>
+                <label for="reschedule-facility">Facility</label>
+                <select id="reschedule-facility" required></select>
+                <label for="reschedule-date">New date (Asia/Manila)</label>
+                <input id="reschedule-date" type="date" required>
+                <div class="form-times">
+                  <div>
+                    <label for="reschedule-start">Start time</label>
+                    <input id="reschedule-start" type="time" required>
+                  </div>
+                  <div>
+                    <label for="reschedule-end">End time</label>
+                    <input id="reschedule-end" type="time" required>
+                  </div>
+                </div>
+                <label for="reschedule-purpose">Purpose</label>
+                <textarea id="reschedule-purpose" rows="3" maxlength="250" required></textarea>
+                <p id="reschedule-error" role="alert"></p>
+                <div class="button-row">
+                  <button id="reschedule-cancel" type="button" class="btn-secondary">Cancel</button>
+                  <button type="submit">Submit reschedule request</button>
+                </div>
+              </form>
+            </dialog>
+
+            <dialog id="edit-block-dialog" class="modal-dialog" aria-labelledby="edit-block-dialog-title">
+              <form id="edit-block-form">
+                <h2 id="edit-block-dialog-title">Edit academic schedule block</h2>
+                <label for="edit-block-facility">Facility</label>
+                <select id="edit-block-facility" required></select>
+                <label for="edit-block-date">Class date (Asia/Manila)</label>
+                <input id="edit-block-date" type="date" required>
+                <div class="form-times">
+                  <div>
+                    <label for="edit-block-start">Start time</label>
+                    <input id="edit-block-start" type="time" required>
+                  </div>
+                  <div>
+                    <label for="edit-block-end">End time</label>
+                    <input id="edit-block-end" type="time" required>
+                  </div>
+                </div>
+                <label for="edit-block-title">Class or schedule block description</label>
+                <input id="edit-block-title" type="text" maxlength="120" required>
+                <p id="edit-block-error" role="alert"></p>
+                <div class="button-row">
+                  <button id="edit-block-cancel" type="button" class="btn-secondary">Cancel</button>
+                  <button type="submit">Save changes</button>
+                </div>
+              </form>
+            </dialog>
           </main>
         </div>
       </div>
