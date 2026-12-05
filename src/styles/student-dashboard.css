@@ -1,0 +1,589 @@
+/*=============
+  STUDENT DASHBOARD THEME
+===============*/
+
+#dashboard-screen.student-dashboard-mode {
+  --student-primary: #3b5ccc;
+  --student-primary-dark: #263f91;
+  --student-primary-soft: #e9eeff;
+  --student-background: #f3f6fc;
+  --student-card: #ffffff;
+  --student-text: #182c52;
+  --student-muted: #718096;
+  --student-border: #e2e8f0;
+  background: var(--student-background);
+}
+
+/*=============
+  STUDENT APPLICATION SHELL
+===============*/
+
+#dashboard-screen.student-dashboard-mode .app-shell {
+  grid-template-columns: 14rem minmax(0, 1fr);
+  background: var(--student-background);
+}
+
+/*=============
+  STUDENT SIDEBAR
+===============*/
+
+#dashboard-screen.student-dashboard-mode .sidebar {
+  padding: 1.5rem 0.9rem;
+  background: var(--student-primary-dark);
+  color: #f5f7ff;
+}
+
+#dashboard-screen.student-dashboard-mode .brand {
+  align-items: center;
+  padding: 0 0.45rem 1.5rem;
+}
+
+#dashboard-screen.student-dashboard-mode .brand-mark {
+  background: #e9eeff;
+  color: var(--student-primary-dark);
+}
+
+#dashboard-screen.student-dashboard-mode .brand div span {
+  color: #d3ddff;
+}
+
+/*=============
+  STUDENT SIDEBAR NAVIGATION
+===============*/
+
+#dashboard-screen.student-dashboard-mode .navigation {
+  gap: 0.45rem;
+  border-top-color: rgb(255 255 255 / 18%);
+}
+
+#dashboard-screen.student-dashboard-mode .navigation::before {
+  padding: 0.35rem 0.5rem 0.2rem;
+  color: #cbd6ff;
+  content: "NAVIGATION";
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+}
+
+#dashboard-screen.student-dashboard-mode .navigation a {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 2.8rem;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.65rem;
+  color: #e5eaff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+#dashboard-screen.student-dashboard-mode .navigation a::before {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: 0 0 1.15rem;
+  background: currentColor;
+  content: "";
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+
+#dashboard-screen.student-dashboard-mode .navigation a[data-page="dashboard"]::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='7' height='7' rx='1'/%3E%3Crect x='14' y='3' width='7' height='7' rx='1'/%3E%3Crect x='14' y='14' width='7' height='7' rx='1'/%3E%3Crect x='3' y='14' width='7' height='7' rx='1'/%3E%3C/svg%3E");
+}
+
+#dashboard-screen.student-dashboard-mode .navigation a[data-page="facilities"]::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 21h18M5 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M9 7h2m-2 4h2m-2 4h2m4-8h2m-2 4h2m-2 4h2'/%3E%3C/svg%3E");
+}
+
+#dashboard-screen.student-dashboard-mode .navigation a[data-page="reservations"]::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M16 3v4M8 3v4M3 10h18'/%3E%3C/svg%3E");
+}
+
+#dashboard-screen.student-dashboard-mode .navigation a[data-page="approval-queue"]::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 4H5a2 2 0 0 0-2 2v14h18V6a2 2 0 0 0-2-2h-3M9 3h6v4H9zM8 13l2 2 5-5'/%3E%3C/svg%3E");
+}
+
+#dashboard-screen.student-dashboard-mode .navigation a[data-page="tree-visualizer"]::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='5' r='2'/%3E%3Ccircle cx='18' cy='5' r='2'/%3E%3Ccircle cx='6' cy='19' r='2'/%3E%3Cpath d='M6 7v10m12-10v2a4 4 0 0 1-4 4h-4a4 4 0 0 0-4 4'/%3E%3C/svg%3E");
+}
+
+#dashboard-screen.student-dashboard-mode .navigation a:hover {
+  background: rgb(255 255 255 / 10%);
+}
+
+#dashboard-screen.student-dashboard-mode .navigation a[aria-current="page"] {
+  border-color: rgb(255 255 255 / 14%);
+  background: #405bb1;
+  color: #ffffff;
+}
+
+#dashboard-screen.student-dashboard-mode .navigation a:focus-visible {
+  outline-color: #ffffff;
+}
+
+/*=============
+  STUDENT TOPBAR
+===============*/
+
+#dashboard-screen.student-dashboard-mode .topbar {
+  min-height: 4.25rem;
+  padding: 0.9rem clamp(1rem, 3vw, 2.25rem);
+  border-bottom-color: #4058a6;
+  background: var(--student-primary-dark);
+  color: #e8edff;
+}
+
+#dashboard-screen.student-dashboard-mode .topbar label {
+  color: #e8edff;
+}
+
+#dashboard-screen.student-dashboard-mode .topbar select,
+#dashboard-screen.student-dashboard-mode .topbar button.secondary {
+  border-color: rgb(255 255 255 / 28%);
+  background: rgb(255 255 255 / 10%);
+  color: #ffffff;
+}
+
+#dashboard-screen.student-dashboard-mode .topbar button.secondary:hover:enabled {
+  background: rgb(255 255 255 / 18%);
+  box-shadow: none;
+}
+
+/*=============
+  STUDENT MAIN CONTENT
+===============*/
+
+#dashboard-screen.student-dashboard-mode .main-content {
+  max-width: 88rem;
+  padding: clamp(1.15rem, 3vw, 2.35rem);
+}
+
+#dashboard-screen.student-dashboard-mode .feedback:not(:empty) {
+  border: 1px solid #cad6ff;
+  background: #e9eeff;
+  color: var(--student-primary-dark);
+}
+
+#dashboard-screen.student-dashboard-mode .feedback.error {
+  border-color: #f1c6ca;
+  background: #fbe8e9;
+  color: #8e242f;
+}
+
+/*=============
+  STUDENT DASHBOARD LAYOUT
+===============*/
+
+.student-dashboard {
+  display: grid;
+  gap: 1.1rem;
+  min-width: 0;
+  color: var(--student-text);
+}
+
+.student-dashboard h1,
+.student-dashboard h2,
+.student-dashboard h3,
+.student-dashboard p {
+  margin: 0;
+}
+
+.student-dashboard h1 {
+  color: var(--student-text);
+  font-size: clamp(1.65rem, 3vw, 2rem);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+
+.student-dashboard h2 {
+  margin: 0;
+  color: var(--student-text);
+  font-size: 1.1rem;
+  letter-spacing: -0.015em;
+}
+
+.student-dashboard h3 {
+  margin: 0;
+  color: var(--student-text);
+  font-size: 0.9rem;
+}
+
+.student-dashboard p {
+  color: var(--student-muted);
+}
+
+.student-dashboard__icon {
+  display: block;
+  width: 1.2rem;
+  height: 1.2rem;
+  flex: 0 0 1.2rem;
+}
+
+/*=============
+  STUDENT WELCOME AND PRIMARY ACTION
+===============*/
+
+.student-dashboard__welcome {
+  display: grid;
+  gap: 1rem;
+}
+
+.student-dashboard__welcome-copy {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.student-dashboard__eyebrow {
+  color: var(--student-primary);
+  font-size: 0.7rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+}
+
+.student-dashboard__welcome-copy p {
+  font-size: 0.9rem;
+}
+
+.student-dashboard__request-button {
+  display: flex;
+  width: 100%;
+  min-height: 2.8rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--student-primary);
+  border-radius: 0.65rem;
+  background: var(--student-primary);
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 650;
+  transition: background-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.student-dashboard__request-button:hover:enabled {
+  border-color: var(--student-primary-dark);
+  background: var(--student-primary-dark);
+  box-shadow: 0 5px 14px rgb(38 63 145 / 18%);
+  transform: translateY(-1px);
+}
+
+.student-dashboard__request-button:focus-visible {
+  outline-color: var(--student-primary);
+}
+
+/*=============
+  STUDENT STATISTICS GRID
+===============*/
+
+.student-dashboard__statistics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.student-dashboard__stat-card {
+  display: grid;
+  min-width: 0;
+  min-height: 7.1rem;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 1rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.8rem;
+  background: var(--student-card);
+  box-shadow: 0 2px 8px rgb(30 52 100 / 4%);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.student-dashboard__stat-card:hover {
+  border-color: #b9c8ff;
+  box-shadow: 0 6px 16px rgb(30 52 100 / 8%);
+  transform: translateY(-1px);
+}
+
+.student-dashboard__stat-card:focus-visible,
+.student-dashboard__quick-links a:focus-visible,
+.student-dashboard__panel-link:focus-visible {
+  outline-color: var(--student-primary);
+}
+
+.student-dashboard__stat-icon {
+  color: var(--student-primary);
+}
+
+.student-dashboard__stat-card > strong {
+  color: var(--student-text);
+  font-size: 1.55rem;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.student-dashboard__stat-label {
+  color: var(--student-muted);
+  font-size: 0.79rem;
+  line-height: 1.35;
+}
+
+/*=============
+  STUDENT DASHBOARD PANELS
+===============*/
+
+.student-dashboard__panel {
+  min-width: 0;
+  padding: 1.15rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.85rem;
+  background: var(--student-card);
+  box-shadow: 0 2px 8px rgb(30 52 100 / 4%);
+}
+
+.student-dashboard__panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--student-border);
+}
+
+.student-dashboard__panel-heading > div {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.student-dashboard__panel-heading p {
+  font-size: 0.83rem;
+}
+
+.student-dashboard__panel-link {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: 0 0 2.25rem;
+  place-items: center;
+  border-radius: 0.55rem;
+  color: var(--student-primary);
+}
+
+.student-dashboard__panel-link:hover {
+  background: var(--student-primary-soft);
+}
+
+/*=============
+  STUDENT SCHEDULE SECTIONS
+===============*/
+
+.student-dashboard__schedule-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  padding-top: 1rem;
+}
+
+.student-dashboard__schedule-section {
+  min-width: 0;
+}
+
+.student-dashboard__schedule-section h3 {
+  margin-bottom: 0.55rem;
+}
+
+.student-dashboard__schedule-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.student-dashboard__schedule-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  min-width: 0;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--student-border);
+}
+
+.student-dashboard__schedule-item:first-child {
+  border-top: 0;
+}
+
+.student-dashboard__schedule-icon {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 2rem;
+  place-items: center;
+  border-radius: 0.55rem;
+  background: var(--student-primary-soft);
+  color: var(--student-primary);
+}
+
+.student-dashboard__schedule-icon .student-dashboard__icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.student-dashboard__schedule-copy {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+}
+
+.student-dashboard__schedule-copy strong {
+  overflow-wrap: anywhere;
+  color: var(--student-text);
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+.student-dashboard__schedule-copy > span,
+.student-dashboard__schedule-copy time {
+  color: var(--student-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.student-dashboard__empty {
+  padding: 0.85rem 0;
+  font-size: 0.82rem;
+}
+
+/*=============
+  STUDENT QUICK ACCESS
+===============*/
+
+.student-dashboard__quick-panel .student-dashboard__panel-heading {
+  padding-bottom: 0.8rem;
+  border-bottom: 0;
+}
+
+.student-dashboard__quick-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.student-dashboard__quick-links a {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.75rem;
+  border: 1px solid var(--student-border);
+  border-radius: 0.65rem;
+  color: var(--student-primary-dark);
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-decoration: none;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.student-dashboard__quick-links a:hover {
+  border-color: #b9c8ff;
+  background: #f8f9ff;
+}
+
+.student-dashboard__quick-links a > span {
+  min-width: 0;
+  flex: 1;
+}
+
+.student-dashboard__quick-links a > .student-dashboard__icon:last-child {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex-basis: 0.95rem;
+  color: var(--student-muted);
+}
+
+/*=============
+  RESPONSIVE STUDENT DASHBOARD - TABLET
+===============*/
+
+@media (max-width: 48rem) {
+  #dashboard-screen.student-dashboard-mode .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #dashboard-screen.student-dashboard-mode .sidebar {
+    padding: 1rem;
+  }
+
+  #dashboard-screen.student-dashboard-mode .brand {
+    padding-bottom: 1rem;
+  }
+
+  #dashboard-screen.student-dashboard-mode .navigation {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  #dashboard-screen.student-dashboard-mode .navigation a {
+    flex: 0 1 auto;
+  }
+
+  #dashboard-screen.student-dashboard-mode .topbar {
+    align-items: flex-start;
+  }
+
+  .student-dashboard__schedule-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/*=============
+  RESPONSIVE STUDENT DASHBOARD - MOBILE
+===============*/
+
+@media (max-width: 34rem) {
+  #dashboard-screen.student-dashboard-mode .main-content {
+    padding: 1rem;
+  }
+
+  #dashboard-screen.student-dashboard-mode .topbar {
+    display: grid;
+    gap: 0.65rem;
+  }
+
+  #dashboard-screen.student-dashboard-mode .topbar .actions {
+    justify-content: flex-start;
+  }
+
+  .student-dashboard__statistics {
+    gap: 0.65rem;
+  }
+
+  .student-dashboard__stat-card {
+    min-height: 6.65rem;
+    padding: 0.8rem;
+  }
+
+  .student-dashboard__panel {
+    padding: 0.9rem;
+  }
+
+  .student-dashboard__quick-links {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/*=============
+  REDUCED MOTION SUPPORT
+===============*/
+
+@media (prefers-reduced-motion: reduce) {
+  #dashboard-screen.student-dashboard-mode .navigation a,
+  .student-dashboard__request-button,
+  .student-dashboard__stat-card,
+  .student-dashboard__quick-links a {
+    transition: none;
+  }
+}

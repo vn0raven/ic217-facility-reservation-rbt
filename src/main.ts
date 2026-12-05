@@ -7,6 +7,7 @@ import "./styles.css";
 import { roles, type Booking, type Facility, type Role } from "./domain.ts";
 import { renderTree, type TreePlayback } from "./tree-view.ts";
 import { renderRoleSelection } from "./role-selection.ts";
+import { renderStudentDashboard } from "./pages/student-dashboard.ts";
 //=============
 // TYPES AND INTERFACES
 //=============
@@ -184,11 +185,12 @@ async function render(moveFocus = false): Promise<void> {
   const route = location.hash.slice(1);
   const version = ++renderVersion;
   const selected = links.find(link => link.dataset.page === route) ?? links[0];
-  const title = selected.textContent.trim();
+  const title = selected.textContent?.trim() || "Dashboard";
 
   links.forEach(link => link === selected ? link.setAttribute("aria-current", "page") : link.removeAttribute("aria-current"));
 
   document.title = `${title} | Campus Facilities`;
+  dashboardScreen.classList.toggle("student-dashboard-mode", state?.role === "Student" && selected.dataset.page === "dashboard");
 
   const personnel = state?.role === "Personnel";
   const heading = `<div class="page-intro"><h1 tabindex="-1">${title}</h1></div>`;
@@ -282,6 +284,16 @@ async function render(moveFocus = false): Promise<void> {
     //=============
 
     default: {
+      if (state.role === "Student") {
+        page.innerHTML = renderStudentDashboard({
+          facilities: state.facilities,
+          bookings: state.bookings,
+          schedule: state.schedule,
+          now: Date.now(),
+        });
+        break;
+      }
+
       const pending = state.bookings.filter(entry => entry.status === "pending").length;
 
       page.innerHTML = heading + `<div class="overview card-grid">
@@ -524,7 +536,7 @@ page.addEventListener("click", event => {
   } else if (name && ["request", "class", "edit-class", "reschedule"].includes(name)) {
     openEditor(name, id);
 
-  } else if (name && window.confirm(`${button.textContent.trim()} this booking?`)) {
+  } else if (name && window.confirm(`${button.textContent?.trim() || "Update"} this booking?`)) {
     void run(async () => {
       await api("bookings", { action: name, id });
 
