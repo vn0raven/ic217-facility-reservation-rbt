@@ -1,3 +1,7 @@
+/*=============
+  ROOT VARIABLES AND GLOBAL THEME
+===============*/
+
 :root {
   font-family: system-ui, sans-serif;
   color: #18273c;
@@ -9,6 +13,11 @@
   --border: #d8e1ec;
 }
 
+
+/*=============
+  GLOBAL RESET
+===============*/
+
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -16,6 +25,11 @@
 body {
   margin: 0;
 }
+
+
+/*=============
+  ACCESSIBILITY
+===============*/
 
 :focus-visible {
   outline: 3px solid #278b78;
@@ -35,17 +49,32 @@ body {
   transform: translateY(0);
 }
 
+
+/*=============
+  APPLICATION LAYOUT
+===============*/
+
 .app-shell {
   display: grid;
   grid-template-columns: 17rem minmax(0, 1fr);
   min-height: 100vh;
 }
 
+
+/*=============
+  SIDEBAR
+===============*/
+
 .sidebar {
   padding: 1.5rem 1rem;
   background: var(--navy);
   color: #f5f8ff;
 }
+
+
+/*=============
+  BRANDING AND LOGO
+===============*/
 
 .brand {
   display: flex;
@@ -74,6 +103,11 @@ body {
   color: #c2d1e3;
   font-size: 0.875rem;
 }
+
+
+/*=============
+  SIDEBAR NAVIGATION
+===============*/
 
 .navigation {
   display: grid;
@@ -104,6 +138,11 @@ body {
   color: var(--accent);
 }
 
+
+/*=============
+  TOPBAR
+===============*/
+
 .topbar {
   padding: 1.125rem clamp(1rem, 4vw, 3rem);
   border-bottom: 1px solid var(--border);
@@ -112,6 +151,11 @@ body {
   font-weight: 600;
   color: var(--muted);
 }
+
+
+/*=============
+  MAIN CONTENT
+===============*/
 
 .main-content {
   max-width: 76rem;
@@ -122,6 +166,11 @@ body {
 .page-intro {
   margin-bottom: 2rem;
 }
+
+
+/*=============
+  TYPOGRAPHY
+===============*/
 
 h1, h2, h3, p {
   margin: 0;
@@ -152,11 +201,21 @@ p {
   margin-top: 0.5rem;
 }
 
+
+/*=============
+  CARD GRID LAYOUT
+===============*/
+
 .card-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
+
+
+/*=============
+  CARDS AND PLACEHOLDERS
+===============*/
 
 .card,
 .placeholder {
@@ -185,6 +244,11 @@ p {
   font-weight: 600;
 }
 
+
+/*=============
+  RESPONSIVE LAYOUT - TABLET
+===============*/
+
 @media (max-width: 48rem) {
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -205,15 +269,30 @@ p {
   }
 }
 
+
+/*=============
+  RESPONSIVE CARD GRID - MOBILE
+===============*/
+
 @media (max-width: 34rem) {
   .card-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
+
+/*=============
+  ELEMENT VISIBILITY
+===============*/
+
 [hidden] {
   display: none !important;
 }
+
+
+/*=============
+  TOOLBARS AND ACTION CONTAINERS
+===============*/
 
 .topbar,
 .toolbar,
@@ -234,6 +313,11 @@ p {
   margin-bottom: 1rem;
 }
 
+
+/*=============
+  FORM LABELS
+===============*/
+
 label {
   display: inline-flex;
   align-items: center;
@@ -241,6 +325,11 @@ label {
   font-size: 0.875rem;
   font-weight: 650;
 }
+
+
+/*=============
+  FORM CONTROLS
+===============*/
 
 button,
 select,
@@ -258,6 +347,11 @@ input {
   min-width: 0;
 }
 
+
+/*=============
+  PRIMARY BUTTONS
+===============*/
+
 button {
   color: white;
   background: var(--accent);
@@ -267,11 +361,21 @@ button {
   cursor: pointer;
 }
 
+
+/*=============
+  SECONDARY BUTTONS
+===============*/
+
 button.secondary {
   color: var(--accent);
   background: white;
   border-color: var(--border);
 }
+
+
+/*=============
+  BUTTON INTERACTION STATES
+===============*/
 
 button:hover:enabled {
   box-shadow: 0 0 0 2px #a6d4c8;
@@ -281,6 +385,11 @@ button:disabled {
   opacity: 0.5;
   cursor: default;
 }
+
+
+/*=============
+  FEEDBACK AND EMPTY STATES
+===============*/
 
 .feedback:not(:empty),
 .empty {
@@ -302,11 +411,21 @@ button:disabled {
   background: #fbe8e9;
 }
 
+
+/*=============
+  DASHBOARD / OVERVIEW PAGE
+===============*/
+
 .overview strong {
   display: block;
   color: var(--accent);
   font-size: 2rem;
 }
+
+
+/*=============
+  FACILITIES PAGE
+===============*/
 
 .facility-grid {
   display: grid;
@@ -323,6 +442,11 @@ button:disabled {
   margin: 1.25rem 0 0.5rem;
 }
 
+
+/*=============
+  FACILITY SCHEDULE LIST
+===============*/
+
 .schedule-list {
   margin: 0;
   padding: 0;
@@ -334,11 +458,21 @@ button:disabled {
   border-top: 1px solid var(--border);
 }
 
+
+/*=============
+  SECONDARY TEXT
+===============*/
+
 small {
   display: block;
   color: var(--muted);
   font-size: 0.8125rem;
 }
+
+
+/*=============
+  TABLE AND TREE SCROLL CONTAINERS
+===============*/
 
 .table-wrap,
 .tree-scroll {
@@ -347,6 +481,11 @@ small {
   border-radius: 0.75rem;
   background: white;
 }
+
+
+/*=============
+  RESERVATIONS AND APPROVAL QUEUE TABLES
+===============*/
 
 table {
   width: 100%;
@@ -369,6 +508,11 @@ tr:last-child td {
   border-bottom: 0;
 }
 
+
+/*=============
+  BOOKING STATUS BADGES
+===============*/
+
 .status {
   display: inline-block;
   padding: 0.2rem 0.5rem;
@@ -379,9 +523,25 @@ tr:last-child td {
   text-transform: capitalize;
 }
 
-.status.approved { background: #d1f1e7; color: var(--accent); }
-.status.pending { background: #f8edcc; color: #654c16; }
-.status.rejected { background: #fbe8e9; color: #8e242f; }
+.status.approved {
+  background: #d1f1e7;
+  color: var(--accent);
+}
+
+.status.pending {
+  background: #f8edcc;
+  color: #654c16;
+}
+
+.status.rejected {
+  background: #fbe8e9;
+  color: #8e242f;
+}
+
+
+/*=============
+  BOOKING EDITOR MODAL
+===============*/
 
 dialog {
   width: min(30rem, calc(100% - 2rem));
@@ -394,6 +554,11 @@ dialog {
 dialog::backdrop {
   background: #17263c99;
 }
+
+
+/*=============
+  BOOKING EDITOR FORM
+===============*/
 
 dialog form,
 dialog label {
@@ -409,6 +574,11 @@ dialog .actions {
   justify-content: flex-end;
 }
 
+
+/*=============
+  FORM VALIDATION ERRORS
+===============*/
+
 #form-error {
   color: #8e242f;
 }
@@ -416,6 +586,11 @@ dialog .actions {
 #form-error:empty {
   display: none;
 }
+
+
+/*=============
+  RED-BLACK TREE VISUALIZER
+===============*/
 
 .tree-note {
   margin-bottom: 0.75rem;
@@ -431,19 +606,45 @@ dialog .actions {
   margin-inline: auto;
 }
 
+
+/*=============
+  RED-BLACK TREE CONNECTIONS
+===============*/
+
 .tree-scroll line {
   stroke: #617b96;
   stroke-width: 2;
 }
 
-.tree-node rect { fill: #17263c; }
-.tree-node.red rect { fill: #a22837; }
+
+/*=============
+  RED-BLACK TREE NODE COLORS
+===============*/
+
+.tree-node rect {
+  fill: #17263c;
+}
+
+.tree-node.red rect {
+  fill: #a22837;
+}
+
+
+/*=============
+  RED-BLACK TREE NODE LABELS
+===============*/
+
 .tree-node text {
   text-anchor: middle;
   font-size: 12px;
   font-weight: 650;
   fill: white;
 }
+
+
+/*=============
+  RESPONSIVE TOOLBARS - MOBILE
+===============*/
 
 @media (max-width: 34rem) {
   .topbar, .toolbar {
