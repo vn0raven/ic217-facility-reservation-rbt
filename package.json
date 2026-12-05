@@ -6,10 +6,14 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test --test-isolation=none src/structures/red-black-tree.test.ts"
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node --test --test-isolation=none src/structures/red-black-tree.test.ts backend/server.test.ts",
+    "start": "node backend/server.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8"
   }
 }

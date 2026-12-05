@@ -14,7 +14,14 @@ export interface TreeEntry<K, V> {
   readonly value: V;
 }
 
-type Color = "red" | "black";
+export type Color = "red" | "black";
+
+export interface TreeSnapshot<K, V> {
+  readonly entry: TreeEntry<K, V>;
+  readonly color: Color;
+  readonly left: TreeSnapshot<K, V> | null;
+  readonly right: TreeSnapshot<K, V> | null;
+}
 
 class TreeNode<K, V> {
   left: TreeNode<K, V> = this;
@@ -39,8 +46,41 @@ export class RedBlackTree<K, V> {
   private count = 0;
   private readonly compare: (a: K, b: K) => number;
 
+  private readonly observer?: (operation: string, root: TreeSnapshot<K, V> | null) => void;
+
+  snapshot(): TreeSnapshot<K, V> | null {
+    const copy = (node: TreeNode<K, V>): TreeSnapshot<K, V> | null =>
+      node.entry ? { entry: node.entry, color: node.color, left: copy(node.left), right: copy(node.right) } : null;
+    return copy(this.root);
+  }
+
+  /** Copy topology so a transaction can stage edits independently. */
+  fork(observer?: (operation: string, root: TreeSnapshot<K, V> | null) => void): RedBlackTree<K, V> {
+    const tree = new RedBlackTree(this.compare, observer);
+    const copy = (node: TreeNode<K, V>, parent: TreeNode<K, V>): TreeNode<K, V> => {
+      if (node === this.nil) return tree.nil;
+      const clone = new TreeNode(node.entry);
+      clone.color = node.color;
+      clone.parent = parent;
+      clone.left = copy(node.left, clone);
+      clone.right = copy(node.right, clone);
+      return clone;
+    };
+    tree.root = copy(this.root, tree.nil);
+    tree.count = this.count;
+    return tree;
+  }
+
+  private record(operation: string): void {
+    if (this.observer) this.observer(operation, this.snapshot());
+  }
+
   /** The comparator must define a total order. Stored keys must stay immutable. */
-  constructor(compare: (a: K, b: K) => number) {
+  constructor(
+    compare: (a: K, b: K) => number,
+    observer?: (operation: string, root: TreeSnapshot<K, V> | null) => void,
+  ) {
+    this.observer = observer;
     this.compare = compare;
   }
 
@@ -69,7 +109,9 @@ export class RedBlackTree<K, V> {
     else if (order < 0) parent.left = node;
     else parent.right = node;
     this.count++;
+    this.record("Insert red node");
     this.fixInsertion(node);
+    this.record("Insertion complete");
     return true;
   }
 
@@ -108,8 +150,10 @@ export class RedBlackTree<K, V> {
     }
 
     this.count--;
+    this.record("Remove node");
     if (removedColor === "black") this.fixDeletion(replacement);
     this.nil.parent = this.nil;
+    this.record("Deletion complete");
     return true;
   }
 
@@ -209,6 +253,7 @@ export class RedBlackTree<K, V> {
     this.transplant(node, pivot);
     pivot.left = node;
     node.parent = pivot;
+    this.record("Rotate left");
   }
 
   private rotateRight(node: TreeNode<K, V>): void {
@@ -218,6 +263,7 @@ export class RedBlackTree<K, V> {
     this.transplant(node, pivot);
     pivot.right = node;
     node.parent = pivot;
+    this.record("Rotate right");
   }
 
   private fixInsertion(node: TreeNode<K, V>): void {
@@ -229,6 +275,7 @@ export class RedBlackTree<K, V> {
         node.parent.color = "black";
         uncle.color = "black";
         grandparent.color = "red";
+        this.record("Recolor nodes");
         node = grandparent;
         continue;
       }
@@ -243,10 +290,14 @@ export class RedBlackTree<K, V> {
       }
       node.parent.color = "black";
       grandparent.color = "red";
+      this.record("Recolor nodes");
       if (parentOnLeft) this.rotateRight(grandparent);
       else this.rotateLeft(grandparent);
     }
-    this.root.color = "black";
+    if (this.root.color !== "black") {
+      this.root.color = "black";
+      this.record("Recolor nodes");
+    }
   }
 
   private fixDeletion(node: TreeNode<K, V>): void {
@@ -260,6 +311,7 @@ export class RedBlackTree<K, V> {
       if (sibling.color === "red") {
         sibling.color = "black";
         parent.color = "red";
+        this.record("Recolor nodes");
         if (onLeft) this.rotateLeft(parent);
         else this.rotateRight(parent);
         sibling = parent[far];
@@ -268,6 +320,7 @@ export class RedBlackTree<K, V> {
       if (sibling[near].color === "black" && sibling[far].color === "black") {
         // Move the missing black level up to the parent.
         sibling.color = "red";
+        this.record("Recolor nodes");
         node = parent;
         continue;
       }
@@ -275,6 +328,7 @@ export class RedBlackTree<K, V> {
       if (sibling[far].color === "black") {
         sibling[near].color = "black";
         sibling.color = "red";
+        this.record("Recolor nodes");
         if (onLeft) this.rotateRight(sibling);
         else this.rotateLeft(sibling);
         sibling = parent[far];
@@ -283,10 +337,14 @@ export class RedBlackTree<K, V> {
       sibling.color = parent.color;
       parent.color = "black";
       sibling[far].color = "black";
+      this.record("Recolor nodes");
       if (onLeft) this.rotateLeft(parent);
       else this.rotateRight(parent);
       node = this.root;
     }
-    node.color = "black";
+    if (node.color !== "black") {
+      node.color = "black";
+      this.record("Recolor nodes");
+    }
   }
 }
