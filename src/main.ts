@@ -6,8 +6,7 @@
 import "./styles.css";
 import { roles, type Booking, type Facility, type Role } from "./domain.ts";
 import { renderTree, type TreePlayback } from "./tree-view.ts";
-
-
+import { renderRoleSelection } from "./role-selection.ts";
 //=============
 // TYPES AND INTERFACES
 //=============
@@ -25,7 +24,9 @@ interface State {
 //=============
 // DOM ELEMENTS
 //=============
-
+const roleScreen = document.querySelector<HTMLElement>("#role-screen")!;
+const dashboardScreen = document.querySelector<HTMLDivElement>("#dashboard-screen")!;
+const switchRoleButton = document.querySelector<HTMLButtonElement>("#switch-role")!;
 const page = document.querySelector<HTMLDivElement>("#page")!;
 const feedback = document.querySelector<HTMLDivElement>("#feedback")!;
 const refreshButton = document.querySelector<HTMLButtonElement>("#refresh-state")!;
@@ -53,6 +54,7 @@ const statuses = ["pending", "approved", "rejected", "cancelled"];
 // APPLICATION STATE
 //=============
 
+let activeScreen: "role-selection" | "dashboard" = "role-selection";
 let state: State | undefined;
 let facilityFilter = "";
 let statusFilter = "";
@@ -311,36 +313,47 @@ async function refresh(moveFocus = false): Promise<void> {
   await render(moveFocus);
 }
 
-
 //=============
 // ASYNCHRONOUS TASK HANDLER
 //=============
 
 async function run(work: () => Promise<void>): Promise<void> {
+
   if (busy) return;
 
   busy = true;
-  refreshButton.disabled = role.disabled = true;
+
+  refreshButton.disabled = true;
+  switchRoleButton.disabled = true;
+  role.disabled = true;
+
   page.inert = true;
   page.setAttribute("aria-busy", "true");
 
   try {
+
     await work();
 
   } catch (error) {
+
     notify((error as Error).message, true);
+
     role.value = state?.role ?? "";
 
     if (!state) await render();
 
   } finally {
+
     busy = false;
-    refreshButton.disabled = role.disabled = false;
+
+    refreshButton.disabled = false;
+    switchRoleButton.disabled = false;
+    role.disabled = true;
+
     page.inert = false;
     page.setAttribute("aria-busy", "false");
   }
 }
-
 
 //=============
 // LOCAL DATE AND TIME CONVERSION
@@ -395,21 +408,78 @@ refreshButton.addEventListener("click", () => {
 
 
 //=============
-// ROLE SELECTION EVENT LISTENER
+// ROLE SELECTION PAGE
 //=============
 
-role.addEventListener("change", () => {
-  const selected = role.value;
+function showRoleSelection(): void {
 
-  if (!selected) return;
+  activeScreen = "role-selection";
 
-  void run(async () => {
-    await api("session", { role: selected });
+  dashboardScreen.hidden = true;
+  roleScreen.hidden = false;
+
+  document.title = "Choose Role | Campus Facilities";
+
+  renderRoleSelection(roleScreen, async selectedRole => {
+
+    //=============
+    // CREATE DEMO SESSION
+    //=============
+
+    await api("session", {
+      role: selectedRole
+    });
+
+
+    //=============
+    // RESET APPLICATION STATE
+    //=============
+
+    facilityFilter = "";
     statusFilter = "";
+    treeFacility = "";
+    frameIndex = 0;
+    editorId = undefined;
+
+
+    //=============
+    // LOAD DASHBOARD DATA
+    //=============
+
+    window.history.replaceState(null, "", "#dashboard");
+
     await refresh();
-    notify(`Demo role set to ${selected}.`);
+
+
+    //=============
+    // DISPLAY DASHBOARD
+    //=============
+
+    activeScreen = "dashboard";
+
+    roleScreen.hidden = true;
+    dashboardScreen.hidden = false;
+
+    notify(`Welcome! You are using the system as ${selectedRole}.`);
+
+    page.querySelector("h1")?.focus();
   });
+}
+
+
+//=============
+// SWITCH ROLE EVENT LISTENER
+//=============
+
+switchRoleButton.addEventListener("click", () => {
+
+  if (busy) return;
+
+  if (dialog.open) dialog.close();
+
+  showRoleSelection();
 });
+
 
 
 //=============
@@ -532,13 +602,15 @@ form.addEventListener("submit", async event => {
   }
 });
 
-
 //=============
 // ROUTE CHANGE EVENT LISTENER
 //=============
 
 window.addEventListener("hashchange", () => {
-  if (state) void render(true);
+
+  if (state && activeScreen === "dashboard") {
+    void render(true);
+  }
 });
 
 
@@ -546,4 +618,4 @@ window.addEventListener("hashchange", () => {
 // APPLICATION INITIALIZATION
 //=============
 
-void run(() => refresh());
+showRoleSelection();
