@@ -9,7 +9,7 @@
   <body>
     <main id="role-screen"></main>
 
-    <div id="dashboard-screen" hidden>
+    <div id="dashboard-screen" class="dashboard-mode" hidden>
       <a class="skip-link" href="#main-content">Skip to content</a>
 
       <div class="app-shell">
@@ -52,46 +52,7 @@
 
           <main id="main-content" class="main-content" tabindex="-1">
             <section id="dashboard" aria-labelledby="dashboard-title">
-              <div id="student-dashboard-view" hidden></div>
-              <div id="default-dashboard-view">
-                <p class="institution">University of Southeastern Philippines · IC 217</p>
-                <h1 id="dashboard-title" tabindex="-1">Campus Facility Reservations</h1>
-                <p>
-                  Browse department facilities, view daily and weekly schedules backed by per-facility
-                  Red-Black Trees, inspect live colored node topologies and balancing traces, and prevent
-                  double-booking across classes and events.
-                </p>
-                <p class="prototype-note">
-                  Prototype demonstration mode: use the <strong>Demo role</strong> selector in the top bar
-                  or <strong>Switch Role</strong> to change between Student, Faculty, Visitor, and
-                  Department Personnel accounts.
-                </p>
-                <div class="summary-grid" aria-label="System summary">
-                  <div class="panel summary-card">
-                    <span class="summary-label">Active facilities</span>
-                    <strong id="stat-facilities">–</strong>
-                  </div>
-                  <div class="panel summary-card">
-                    <span class="summary-label">Pending requests</span>
-                    <strong id="stat-pending">–</strong>
-                  </div>
-                  <div class="panel summary-card">
-                    <span class="summary-label">Approved bookings</span>
-                    <strong id="stat-approved">–</strong>
-                  </div>
-                  <div class="panel summary-card">
-                    <span class="summary-label">Academic blocks</span>
-                    <strong id="stat-academic">–</strong>
-                  </div>
-                </div>
-                <div class="dashboard-actions">
-                  <a class="button" href="#visualizer">Inspect Red-Black Tree</a>
-                  <a class="button btn-secondary-link" href="#schedule">View schedules</a>
-                  <a class="button btn-secondary-link" href="#facilities">Browse facilities</a>
-                  <a class="button btn-secondary-link" href="#reservation">Request a facility</a>
-                  <a class="button btn-secondary-link" href="#reservations">Manage reservations</a>
-                </div>
-              </div>
+              <div id="dashboard-view"></div>
             </section>
 
             <section id="facilities" aria-labelledby="facilities-title" hidden>
@@ -179,32 +140,45 @@
             <section id="reservation" aria-labelledby="reservation-title" hidden>
               <h1 id="reservation-title" tabindex="-1">Request a facility</h1>
               <p>Times are entered in Philippine Standard Time (Asia/Manila) and stored in UTC.</p>
-              <form id="reservation-form" class="panel">
-                <p id="form-requester" class="requester-banner"></p>
-                <label for="facility">Facility</label>
-                <select id="facility" name="facility" required>
-                  <option value="">Loading facilities…</option>
-                </select>
-                <label for="date">Reservation date</label>
-                <input id="date" name="date" type="date" required>
-                <div class="form-times">
-                  <div>
-                    <label for="start">Start time</label>
-                    <input id="start" name="start" type="time" required>
+              <div class="reservation-layout">
+                <form id="reservation-form" class="panel">
+                  <p id="form-requester" class="requester-banner"></p>
+                  <label for="facility">Facility</label>
+                  <select id="facility" name="facility" required>
+                    <option value="">Loading facilities…</option>
+                  </select>
+                  <label for="date">Reservation date</label>
+                  <input id="date" name="date" type="date" required>
+                  <div class="form-times">
+                    <div>
+                      <label for="start">Start time</label>
+                      <input id="start" name="start" type="time" required>
+                    </div>
+                    <div>
+                      <label for="end">End time</label>
+                      <input id="end" name="end" type="time" required>
+                    </div>
                   </div>
-                  <div>
-                    <label for="end">End time</label>
-                    <input id="end" name="end" type="time" required>
+                  <label for="purpose">Purpose</label>
+                  <textarea id="purpose" name="purpose" rows="3" maxlength="250" required></textarea>
+                  <p id="form-status" role="status"></p>
+                  <div class="button-row">
+                    <button id="check-availability" type="button" class="btn-secondary" disabled>Check availability</button>
+                    <button type="submit" disabled>Submit reservation request</button>
                   </div>
-                </div>
-                <label for="purpose">Purpose</label>
-                <textarea id="purpose" name="purpose" rows="3" maxlength="250" required></textarea>
-                <p id="form-status" role="status"></p>
-                <div class="button-row">
-                  <button id="check-availability" type="button" class="btn-secondary" disabled>Check availability</button>
-                  <button type="submit" disabled>Submit reservation request</button>
-                </div>
-              </form>
+                </form>
+                <aside id="booking-calendar" class="panel" aria-labelledby="booking-calendar-title">
+                  <h2 id="booking-calendar-title">My booking calendar</h2>
+                  <p>Pending and approved bookings · Philippine time</p>
+                  <div class="booking-calendar-nav">
+                    <button type="button" class="btn-secondary" data-month="-1" aria-label="Previous month">‹</button>
+                    <h3 id="booking-month" aria-live="polite"></h3>
+                    <button type="button" class="btn-secondary" data-month="1" aria-label="Next month">›</button>
+                  </div>
+                  <div class="booking-calendar-grid" aria-label="Calendar days"></div>
+                  <div class="booking-calendar-details" aria-live="polite"></div>
+                </aside>
+              </div>
             </section>
 
             <section id="reservations" aria-labelledby="reservations-title" hidden>

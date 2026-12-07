@@ -1,4 +1,5 @@
-import "../styles/student-dashboard.css";
+import "../styles/dashboard.css";
+import { formatRoleLabel } from "../services/time.ts";
 import type {
   AcademicScheduleBlock,
   Facility,
@@ -6,7 +7,7 @@ import type {
   User,
 } from "../../../shared/types/index.ts";
 
-export interface StudentDashboardData {
+export interface DashboardData {
   actor: User;
   facilities: Facility[];
   reservations: Reservation[];
@@ -70,7 +71,7 @@ function icon(name: DashboardIcon): string {
     "plus-circle": '<circle cx="12" cy="12" r="9"/><path d="M12 8v8m-4-4h8"/>',
   };
 
-  return `<svg class="student-dashboard__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths[name]}</svg>`;
+  return `<svg class="portal-dashboard__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths[name]}</svg>`;
 }
 
 function facilityName(facilities: Facility[], id: number): string {
@@ -86,9 +87,9 @@ function scheduleItem(
   const dateTime = start.toISOString();
   const timeLabel = `${scheduleDate.format(start)} · ${scheduleTime.format(start)}–${scheduleTime.format(end)}`;
 
-  return `<li class="student-dashboard__schedule-item">
-    <span class="student-dashboard__schedule-icon">${icon("calendar-check")}</span>
-    <span class="student-dashboard__schedule-copy">
+  return `<li class="portal-dashboard__schedule-item">
+    <span class="portal-dashboard__schedule-icon">${icon("calendar-check")}</span>
+    <span class="portal-dashboard__schedule-copy">
       <strong>${escapeHtml(item.label)}</strong>
       <span>${facilityName(facilities, item.facilityId)} · ${escapeHtml(item.description)}</span>
       <time datetime="${dateTime}">${timeLabel}</time>
@@ -103,24 +104,24 @@ function statisticCard(
   destination: string,
   filterAttribute = "",
 ): string {
-  const attr = filterAttribute ? ` data-student-filter="${filterAttribute}"` : "";
-  return `<a class="student-dashboard__stat-card" href="${destination}"${attr}>
-    <span class="student-dashboard__stat-icon">${icon(symbol)}</span>
+  const attr = filterAttribute ? ` data-dashboard-filter="${filterAttribute}"` : "";
+  return `<a class="portal-dashboard__stat-card" href="${destination}"${attr}>
+    <span class="portal-dashboard__stat-icon">${icon(symbol)}</span>
     <strong>${value}</strong>
-    <span class="student-dashboard__stat-label">${label}</span>
+    <span class="portal-dashboard__stat-label">${label}</span>
   </a>`;
 }
 
-/** Renders the student-focused portal dashboard view from live facilities, reservations, and class blocks. */
-export function renderStudentDashboard(data: StudentDashboardData): string {
+export function renderDashboard(data: DashboardData): string {
   const activeFacilities = data.facilities.filter(facility => facility.active).length;
-  const myReservations = data.reservations.filter(
+  const personnel = data.actor.role === "personnel";
+  const visibleReservations = personnel ? data.reservations : data.reservations.filter(
     reservation => reservation.userId === data.actor.id,
   );
-  const pendingCount = myReservations.filter(
+  const pendingCount = visibleReservations.filter(
     reservation => reservation.status === "pending",
   ).length;
-  const approvedCount = myReservations.filter(
+  const approvedCount = visibleReservations.filter(
     reservation => reservation.status === "confirmed",
   ).length;
 
@@ -149,7 +150,7 @@ export function renderStudentDashboard(data: StudentDashboardData): string {
     .sort((first, second) => first.start - second.start)
     .slice(0, 4);
 
-  const upcomingMine: CampusScheduleEntry[] = myReservations
+  const upcomingReservations: CampusScheduleEntry[] = visibleReservations
     .filter(reservation => reservation.status === "confirmed" && reservation.end >= data.now)
     .sort((first, second) => first.start - second.start)
     .slice(0, 4)
@@ -158,74 +159,74 @@ export function renderStudentDashboard(data: StudentDashboardData): string {
       start: reservation.start,
       end: reservation.end,
       label: reservation.purpose,
-      description: "Your reservation",
+      description: personnel ? "Approved reservation" : "Your reservation",
     }));
 
   const scheduleContent = upcomingCampusSchedule.length
-    ? `<ul class="student-dashboard__schedule-list">${upcomingCampusSchedule
+    ? `<ul class="portal-dashboard__schedule-list">${upcomingCampusSchedule
         .map(item => scheduleItem(item, data.facilities))
         .join("")}</ul>`
-    : '<p class="student-dashboard__empty">There are no upcoming approved facility schedules.</p>';
+    : '<p class="portal-dashboard__empty">There are no upcoming approved facility schedules.</p>';
 
-  const reservationContent = upcomingMine.length
-    ? `<ul class="student-dashboard__schedule-list">${upcomingMine
+  const reservationContent = upcomingReservations.length
+    ? `<ul class="portal-dashboard__schedule-list">${upcomingReservations
         .map(item => scheduleItem(item, data.facilities))
         .join("")}</ul>`
-    : '<p class="student-dashboard__empty">You have no upcoming approved reservations.</p>';
+    : '<p class="portal-dashboard__empty">No upcoming approved reservations.</p>';
 
-  return `<div class="student-dashboard">
-    <section class="student-dashboard__welcome" aria-labelledby="student-dashboard-title">
-      <div class="student-dashboard__welcome-copy">
-        <span class="student-dashboard__eyebrow">STUDENT PORTAL</span>
-        <h1 id="student-dashboard-title" tabindex="-1">Good day, ${escapeHtml(data.actor.name)}!</h1>
-        <p>Manage your campus facility reservations and schedules.</p>
+  return `<div class="portal-dashboard">
+    <section class="portal-dashboard__welcome" aria-labelledby="dashboard-title">
+      <div class="portal-dashboard__welcome-copy">
+        <span class="portal-dashboard__eyebrow">${formatRoleLabel(data.actor.role)} Portal</span>
+        <h1 id="dashboard-title" tabindex="-1">Good day, ${escapeHtml(data.actor.name)}!</h1>
+        <p>${personnel ? "Manage facility schedules and review reservation requests." : "Manage your campus facility reservations and schedules."}</p>
       </div>
-      <button class="student-dashboard__request-button" type="button" data-action="request">
-        ${icon("plus-circle")}
-        <span>Request a Facility</span>
-      </button>
+      <a class="portal-dashboard__primary-action" href="${personnel ? "#approval-queue" : "#reservation"}">
+        ${icon(personnel ? "calendar-check" : "plus-circle")}
+        <span>${personnel ? "Review Approval Queue" : "Request a Facility"}</span>
+      </a>
     </section>
 
-    <section class="student-dashboard__statistics" aria-label="Reservation statistics">
+    <section class="portal-dashboard__statistics" aria-label="Reservation statistics">
       ${statisticCard("Campus Facilities", activeFacilities, "building", "#facilities")}
-      ${statisticCard("My Reservations", myReservations.length, "calendar", "#reservations", "mine")}
-      ${statisticCard("Pending Requests", pendingCount, "clock", "#reservations", "pending")}
+      ${statisticCard(personnel ? "All Reservations" : "My Reservations", visibleReservations.length, "calendar", "#reservations", "all")}
+      ${statisticCard("Pending Requests", pendingCount, "clock", personnel ? "#approval-queue" : "#reservations", personnel ? "" : "pending")}
       ${statisticCard("Approved Reservations", approvedCount, "check-circle", "#reservations", "confirmed")}
     </section>
 
-    <section class="student-dashboard__panel" aria-labelledby="student-schedule-title">
-      <div class="student-dashboard__panel-heading">
+    <section class="portal-dashboard__panel" aria-labelledby="dashboard-schedule-title">
+      <div class="portal-dashboard__panel-heading">
         <div>
-          <h2 id="student-schedule-title">Facility Schedule</h2>
+          <h2 id="dashboard-schedule-title">Facility Schedule</h2>
           <p>Upcoming approved schedules</p>
         </div>
-        <a class="student-dashboard__panel-link" href="#schedule" aria-label="View all facilities and schedules">
+        <a class="portal-dashboard__panel-link" href="#schedule" aria-label="View all facilities and schedules">
           ${icon("calendar")}
         </a>
       </div>
 
-      <div class="student-dashboard__schedule-columns">
-        <section class="student-dashboard__schedule-section" aria-labelledby="campus-schedules-title">
+      <div class="portal-dashboard__schedule-columns">
+        <section class="portal-dashboard__schedule-section" aria-labelledby="campus-schedules-title">
           <h3 id="campus-schedules-title">Campus Schedules</h3>
           ${scheduleContent}
         </section>
-        <section class="student-dashboard__schedule-section" aria-labelledby="my-upcoming-title">
-          <h3 id="my-upcoming-title">Your Upcoming Reservations</h3>
+        <section class="portal-dashboard__schedule-section" aria-labelledby="my-upcoming-title">
+          <h3 id="my-upcoming-title">${personnel ? "Upcoming Reservations" : "Your Upcoming Reservations"}</h3>
           ${reservationContent}
         </section>
       </div>
     </section>
 
-    <section class="student-dashboard__panel student-dashboard__quick-panel" aria-labelledby="student-quick-access-title">
-      <div class="student-dashboard__panel-heading">
+    <section class="portal-dashboard__panel portal-dashboard__quick-panel" aria-labelledby="dashboard-quick-access-title">
+      <div class="portal-dashboard__panel-heading">
         <div>
-          <h2 id="student-quick-access-title">Quick Access</h2>
+          <h2 id="dashboard-quick-access-title">Quick Access</h2>
           <p>Go directly to the tools you use most.</p>
         </div>
       </div>
-      <div class="student-dashboard__quick-links">
+      <div class="portal-dashboard__quick-links">
         <a href="#facilities">${icon("building")}<span>Browse Facilities</span>${icon("arrow-right")}</a>
-        <a href="#reservations" data-student-filter="mine">${icon("calendar")}<span>My Reservations</span>${icon("arrow-right")}</a>
+        <a href="#reservations" data-dashboard-filter="all">${icon("calendar")}<span>${personnel ? "All Reservations" : "My Reservations"}</span>${icon("arrow-right")}</a>
         <a href="#visualizer">${icon("git-branch")}<span>Red-Black Tree</span>${icon("arrow-right")}</a>
       </div>
     </section>

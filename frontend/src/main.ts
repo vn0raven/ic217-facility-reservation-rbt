@@ -3,6 +3,7 @@ import type {
   Facility,
   Reservation,
 } from "../../shared/types/index.ts";
+import { initializeBookingCalendar } from "./components/booking-calendar.ts";
 import { initializeFacilitiesPage } from "./pages/facilities.ts";
 import { initializeReservationForm } from "./pages/reservation.ts";
 import type { ReservationFormController } from "./pages/reservation.ts";
@@ -11,7 +12,7 @@ import type { ReservationsController } from "./pages/reservations.ts";
 import { renderRoleSelection } from "./pages/role-selection.ts";
 import { initializeSchedulePage } from "./pages/schedule.ts";
 import type { ScheduleController } from "./pages/schedule.ts";
-import { renderStudentDashboard } from "./pages/student-dashboard.ts";
+import { renderDashboard } from "./pages/dashboard.ts";
 import { initializeVisualizerPage } from "./pages/visualizer.ts";
 import type { VisualizerController } from "./pages/visualizer.ts";
 import { getFacilities, getHealth, getUsers } from "./services/api.ts";
@@ -21,8 +22,7 @@ import "./style.css";
 const roleScreen = document.querySelector<HTMLElement>("#role-screen")!;
 const dashboardScreen = document.querySelector<HTMLDivElement>("#dashboard-screen")!;
 const switchRoleButton = document.querySelector<HTMLButtonElement>("#switch-role")!;
-const studentDashboardView = document.querySelector<HTMLDivElement>("#student-dashboard-view")!;
-const defaultDashboardView = document.querySelector<HTMLDivElement>("#default-dashboard-view")!;
+const dashboardView = document.querySelector<HTMLDivElement>("#dashboard-view")!;
 const pages = document.querySelectorAll<HTMLElement>("#dashboard-screen main > section");
 const links = document.querySelectorAll<HTMLAnchorElement>(".navigation a");
 const approvalQueueLink = document.querySelector<HTMLAnchorElement>(
@@ -30,10 +30,6 @@ const approvalQueueLink = document.querySelector<HTMLAnchorElement>(
 )!;
 
 const apiStatus = document.querySelector<HTMLElement>("#api-status")!;
-const statFacilities = document.querySelector<HTMLElement>("#stat-facilities")!;
-const statPending = document.querySelector<HTMLElement>("#stat-pending")!;
-const statApproved = document.querySelector<HTMLElement>("#stat-approved")!;
-const statAcademic = document.querySelector<HTMLElement>("#stat-academic")!;
 
 let activeScreen: "role-selection" | "dashboard" = "role-selection";
 let latestFacilities: Facility[] = [];
@@ -89,6 +85,15 @@ const usersRequest = getUsers();
 
 void (async () => {
   const session = await initializeActorSelector(usersRequest);
+  const bookingCalendar = initializeBookingCalendar();
+
+  function refreshBookingCalendar(): void {
+    const actor = session.getActor();
+    bookingCalendar.update(
+      latestReservations.filter(item => item.userId === actor?.id),
+      latestFacilities,
+    );
+  }
 
   let reservationsController: ReservationsController | undefined;
   let scheduleController: ScheduleController | undefined;
@@ -97,7 +102,7 @@ void (async () => {
 
   function renderDashboardView(): void {
     const actor = session.getActor();
-    const isStudent = actor?.role === "student";
+    dashboardScreen.dataset.roleTheme = actor?.role ?? "student";
     const isPersonnel = actor?.role === "personnel";
 
     approvalQueueLink.hidden = !isPersonnel;
@@ -105,12 +110,9 @@ void (async () => {
       location.hash = "#dashboard";
     }
 
-    dashboardScreen.classList.toggle("student-dashboard-mode", isStudent);
-    studentDashboardView.hidden = !isStudent;
-    defaultDashboardView.hidden = isStudent;
 
-    if (isStudent && actor) {
-      studentDashboardView.innerHTML = renderStudentDashboard({
+    if (actor) {
+      dashboardView.innerHTML = renderDashboard({
         actor,
         facilities: latestFacilities,
         reservations: latestReservations,
@@ -118,7 +120,7 @@ void (async () => {
         now: Date.now(),
       });
     } else {
-      studentDashboardView.innerHTML = "";
+      dashboardView.innerHTML = "";
     }
   }
 
@@ -134,8 +136,8 @@ void (async () => {
     const activePage = updatePage();
     renderDashboardView();
 
-    const heading = activePage.id === "dashboard" && session.getActor()?.role === "student"
-      ? studentDashboardView.querySelector<HTMLElement>("#student-dashboard-title")
+    const heading = activePage.id === "dashboard"
+      ? dashboardView.querySelector<HTMLElement>("#dashboard-title")
       : activePage.querySelector<HTMLElement>("h1");
     heading?.focus();
   }
@@ -153,25 +155,17 @@ void (async () => {
     });
   }
 
-  studentDashboardView.addEventListener("click", event => {
+  dashboardView.addEventListener("click", event => {
     const target = event.target as HTMLElement;
-    const requestBtn = target.closest<HTMLButtonElement>('button[data-action="request"]');
-    if (requestBtn) {
-      location.hash = "#reservation";
-      return;
-    }
-
-    const filterLink = target.closest<HTMLAnchorElement>("a[data-student-filter]");
+    const filterLink = target.closest<HTMLAnchorElement>("a[data-dashboard-filter]");
     if (!filterLink) return;
 
-    const filter = filterLink.dataset.studentFilter;
-    if (filter === "mine") {
-      reservationsController?.applyFilter({ mine: true, status: "", facilityId: "" });
-    } else if (filter === "pending") {
-      reservationsController?.applyFilter({ mine: true, status: "pending", facilityId: "" });
-    } else if (filter === "confirmed") {
-      reservationsController?.applyFilter({ mine: true, status: "confirmed", facilityId: "" });
-    }
+    const status = filterLink.dataset.dashboardFilter;
+    reservationsController?.applyFilter({
+      mine: session.getActor()?.role !== "personnel",
+      status: status === "pending" || status === "confirmed" ? status : "",
+      facilityId: "",
+    });
   });
 
   switchRoleButton.addEventListener("click", () => {
@@ -180,6 +174,7 @@ void (async () => {
   });
 
   session.subscribe(() => {
+    refreshBookingCalendar();
     renderDashboardView();
   });
 
@@ -192,7 +187,7 @@ void (async () => {
   await initializeFacilitiesPage(facilitiesRequest, session, {
     onFacilitiesChanged(facilities) {
       latestFacilities = facilities;
-      statFacilities.textContent = String(facilities.filter(item => item.active).length);
+      refreshBookingCalendar();
       reservationsController?.setFacilities(facilities);
       scheduleController?.setFacilities(facilities);
       reservationFormController?.setFacilities(facilities);
@@ -212,8 +207,7 @@ void (async () => {
     session,
     reservations => {
       latestReservations = reservations;
-      statPending.textContent = String(reservations.filter(r => r.status === "pending").length);
-      statApproved.textContent = String(reservations.filter(r => r.status === "confirmed").length);
+      refreshBookingCalendar();
       void scheduleController?.refresh();
       void visualizerController?.refresh();
       renderDashboardView();
@@ -225,7 +219,6 @@ void (async () => {
     session,
     blocks => {
       latestAcademicBlocks = blocks;
-      statAcademic.textContent = String(blocks.length);
       void visualizerController?.refresh();
       renderDashboardView();
     },

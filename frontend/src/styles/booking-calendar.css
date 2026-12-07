@@ -1,0 +1,165 @@
+.reservation-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 34rem) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+#booking-calendar h2,
+#booking-calendar h3 {
+  margin: 0;
+}
+
+.booking-calendar-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block: 1rem 0.5rem;
+  text-align: center;
+}
+
+.booking-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.booking-weekday {
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--portal-muted);
+}
+
+#booking-calendar .booking-day {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.15rem;
+  min-height: 3rem;
+  padding: 0.25rem 0;
+  color: var(--portal-primary-dark);
+  background: var(--portal-tint);
+  border: 1px solid transparent;
+}
+
+#booking-calendar .booking-day:hover,
+#booking-calendar .booking-day[aria-current="date"] {
+  border-color: var(--portal-primary);
+}
+
+#booking-calendar .booking-day[aria-pressed="true"] {
+  background: var(--portal-primary);
+  color: white;
+}
+
+.booking-marker {
+  min-width: 1rem;
+  border-radius: 0.5rem;
+  padding-inline: 0.15rem;
+  color: var(--portal-primary-dark);
+  background: var(--portal-primary-soft);
+  font-size: 0.7rem;
+  line-height: 1.1;
+}
+
+.booking-calendar-details {
+  margin-top: 1rem;
+  border-top: 1px solid var(--portal-line);
+  padding-top: 0.75rem;
+}
+
+.booking-calendar-details ul {
+  padding: 0;
+  list-style: none;
+}
+
+.booking-calendar-details li {
+  padding-block: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.booking-calendar-details small {
+  display: block;
+}
+
+.booking-calendar-status {
+  display: inline-block;
+  margin-inline-start: 0.35rem;
+  border-radius: 0.3rem;
+  padding-inline: 0.35rem;
+  background: #fff1cb;
+  color: #694900;
+  font-size: 0.8rem;
+}
+
+.booking-calendar-status[data-status="confirmed"] {
+  background: #dcf3e7;
+  color: #12563a;
+}
+
+@media (max-width: 67rem) {
+  .reservation-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+#reservation .reservation-layout > .panel {
+  background: var(--portal-card);
+  border-color: var(--portal-line);
+  box-shadow: 0 4px 14px rgb(38 63 145 / 7%);
+}
+
+#reservation #reservation-form {
+  border-top: 3px solid var(--portal-primary);
+  color: var(--portal-text);
+}
+
+#reservation #form-requester {
+  margin: 0 0 1.125rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 0.5rem;
+  background: var(--portal-primary-soft);
+  color: var(--portal-primary-dark);
+}
+
+#reservation #reservation-form :is(input, select, textarea) {
+  border-color: var(--portal-control-border);
+  background: var(--portal-tint);
+  color: var(--portal-text);
+  accent-color: var(--portal-primary);
+}
+
+#reservation #reservation-form :is(input, select, textarea):focus-visible {
+  border-color: var(--portal-primary);
+  outline: 2px solid var(--portal-primary);
+  outline-offset: 2px;
+  background: white;
+}
+
+#reservation #reservation-form button[type="submit"] {
+  background: var(--portal-primary);
+  border-color: var(--portal-primary);
+  color: white;
+}
+
+#reservation #reservation-form button[type="submit"]:hover:enabled {
+  background: var(--portal-primary-dark);
+  border-color: var(--portal-primary-dark);
+}
+
+#reservation .reservation-layout .btn-secondary {
+  background: var(--portal-primary-soft);
+  border-color: var(--portal-control-border);
+  color: var(--portal-primary-dark);
+}
+
+#reservation .reservation-layout .btn-secondary:hover:enabled {
+  background: var(--portal-line);
+  border-color: var(--portal-primary);
+}
+
+#reservation .reservation-layout button:focus-visible {
+  outline: 2px solid var(--portal-primary);
+  outline-offset: 2px;
+}
