@@ -343,6 +343,7 @@ export async function initializeVisualizerPage(
     let slotIndex = 0;
     let maxDepth = 0;
 
+    // Assign horizontal x-slots in ascending in-order sequence so parent nodes sit centered over their subtrees.
     function layoutSubtree(
       nodeId: string | null,
       depth: number,

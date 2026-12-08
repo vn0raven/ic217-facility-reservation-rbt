@@ -130,6 +130,8 @@ export class RedBlackTree<K, V> {
         this.lastSteps = Object.freeze([
           `Duplicate key ${this.describeKey(key)} ignored; existing entry preserved`,
         ]);
+        // Clear retained playback frames so a no-op insert never replays a prior mutation.
+        this.lastFrames = Object.freeze([]);
         return false;
       }
       current = order < 0 ? current.left : current.right;
@@ -180,6 +182,8 @@ export class RedBlackTree<K, V> {
       this.lastSteps = Object.freeze([
         `Key ${this.describeKey(key)} not found; tree unchanged`,
       ]);
+      // Clear retained playback frames so a no-op delete never replays a prior mutation.
+      this.lastFrames = Object.freeze([]);
       return false;
     }
 
@@ -223,6 +227,7 @@ export class RedBlackTree<K, V> {
     if (removedColor === "black") {
       this.fixDeletion(replacement, steps, frames);
     }
+    // Reset nil.parent because transplant() may point the shared sentinel to a deleted parent.
     this.nil.parent = this.nil;
     this.pushFrame(frames, "Deletion complete", true);
     this.lastSteps = Object.freeze(steps);
@@ -444,6 +449,7 @@ export class RedBlackTree<K, V> {
       const parentOnLeft = node.parent === grandparent.left;
       const uncle = parentOnLeft ? grandparent.right : grandparent.left;
       if (uncle.color === "red") {
+        // Case 1: Red uncle — push blackness down from grandparent and continue fixing upward.
         node.parent.color = "black";
         uncle.color = "black";
         grandparent.color = "red";
@@ -455,7 +461,7 @@ export class RedBlackTree<K, V> {
         continue;
       }
 
-      // Rotate a bent path into a straight path before rotating the grandparent.
+      // Case 2: Black uncle with bent path (LR/RL) — rotate parent to align into straight LL/RR.
       if (parentOnLeft && node === node.parent.right) {
         node = node.parent;
         this.rotateLeft(node);
@@ -467,6 +473,7 @@ export class RedBlackTree<K, V> {
         steps.push(`Right-rotated around ${this.describeKey(node.key)} to align right-left path`);
         this.pushFrame(frames, "Rotate right");
       }
+      // Case 3: Black uncle with straight path (LL/RR) — recolor and rotate around grandparent.
       node.parent.color = "black";
       grandparent.color = "red";
       this.pushFrame(frames, "Recolor nodes");
@@ -504,6 +511,7 @@ export class RedBlackTree<K, V> {
       let sibling = parent[far];
 
       if (sibling.color === "red") {
+        // Case 1: Red sibling — rotate around parent to expose a black sibling for Cases 2–4.
         sibling.color = "black";
         parent.color = "red";
         this.pushFrame(frames, "Recolor nodes");
@@ -524,7 +532,7 @@ export class RedBlackTree<K, V> {
       }
 
       if (sibling[near].color === "black" && sibling[far].color === "black") {
-        // Move the missing black level up to the parent.
+        // Case 2: Black sibling with two black children — shed one black unit upward to parent.
         sibling.color = "red";
         steps.push(`Recolored sibling ${this.describeKey(sibling.key)} red and propagated fixup upward`);
         this.pushFrame(frames, "Recolor nodes");
@@ -533,6 +541,7 @@ export class RedBlackTree<K, V> {
       }
 
       if (sibling[far].color === "black") {
+        // Case 3: Near nephew is red, far nephew is black — rotate sibling to make far nephew red.
         sibling[near].color = "black";
         sibling.color = "red";
         this.pushFrame(frames, "Recolor nodes");
@@ -548,6 +557,7 @@ export class RedBlackTree<K, V> {
         sibling = parent[far];
       }
 
+      // Case 4: Far nephew is red — absorb extra blackness via parent rotation and terminate.
       sibling.color = parent.color;
       parent.color = "black";
       sibling[far].color = "black";

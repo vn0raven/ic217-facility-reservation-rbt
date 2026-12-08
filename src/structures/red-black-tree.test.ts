@@ -362,3 +362,29 @@ test("captures intermediate rotation, recolor, and deletion playback frames when
   assert.equal(finalDelete.snapshot.invariantsValid, true);
   assert.notEqual(finalDelete.snapshot.rootKey?.start, 200);
 });
+
+test("clears lastFrames when insert rejects a duplicate key", () => {
+  const tree = new RedBlackTree<ScheduleKey, string>(compareScheduleKeys, undefined, {
+    captureFrames: true,
+  });
+
+  assert.equal(tree.insert(key(100, "academic:1"), "first"), true);
+  assert.equal(tree.getLastOperationFrames().length > 0, true);
+
+  assert.equal(tree.insert(key(100, "academic:1"), "duplicate"), false);
+  assert.match(tree.getLastOperationSteps()[0] ?? "", /Duplicate key/);
+  assert.equal(tree.getLastOperationFrames().length, 0);
+});
+
+test("clears lastFrames when delete misses a key", () => {
+  const tree = new RedBlackTree<ScheduleKey, string>(compareScheduleKeys, undefined, {
+    captureFrames: true,
+  });
+
+  assert.equal(tree.insert(key(100, "academic:1"), "first"), true);
+  assert.equal(tree.getLastOperationFrames().length > 0, true);
+
+  assert.equal(tree.delete(key(999, "academic:99")), false);
+  assert.match(tree.getLastOperationSteps()[0] ?? "", /not found/);
+  assert.equal(tree.getLastOperationFrames().length, 0);
+});

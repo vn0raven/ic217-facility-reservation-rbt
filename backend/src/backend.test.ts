@@ -998,7 +998,83 @@ test("supports reservation rescheduling, in-place academic block edits, and RBT 
         actorUserId: personnel.id,
       });
       const deletionTree = await request("GET", `facilities/${lab.id}/tree`);
-      assert.equal(deletionTree.json.data.playbackFrames.at(-1)?.operation, "Deletion complete");
+      const beforeFrame = deletionTree.json.data.playbackFrames[0];
+      const afterFrame = deletionTree.json.data.playbackFrames.at(-1)!;
+      const deletedId = `academic:${b2.json.data.id}`;
+      assert.equal(beforeFrame.operation, "Before operation");
+      assert.equal(beforeFrame.nodes.length, beforeFrame.size);
+      assert.equal(
+        beforeFrame.nodes.some(
+          (n: { key: { id: string }; item: { title?: string } }) =>
+            n.key.id === deletedId && n.item.title === "Slot B",
+        ),
+        true,
+      );
+      assert.equal(afterFrame.operation, "Deletion complete");
+      assert.equal(afterFrame.nodes.length, afterFrame.size);
+      assert.equal(
+        afterFrame.nodes.some((n: { key: { id: string } }) => n.key.id === deletedId),
+        false,
+      );
+      assert.equal(
+        deletionTree.json.data.nodes.some((n: { key: { id: string } }) => n.key.id === deletedId),
+        false,
+      );
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    }
+  } finally {
+    db.close();
+  }
+});
+
+test("rolls back SQLite and rebuilds facility tree after transaction when schedule indexing fails", async () => {
+  const db = openDatabase(":memory:");
+  try {
+    seedDemoData(db);
+    const repos = createRepositories(db);
+    const baseIndex = createScheduleIndex(repos);
+    const personnel = repos.listUsers().find(u => u.role === "personnel")!;
+    const lab = repos.listFacilities().find(f => f.active)!;
+
+    let rebuildCount = 0;
+    let dbCountDuringRebuild = -1;
+    const wrappedIndex: typeof baseIndex = {
+      ...baseIndex,
+      insertAcademicBlock() {
+        throw new Error("Forced schedule index failure");
+      },
+      rebuildFacility(facilityId: number) {
+        rebuildCount++;
+        dbCountDuringRebuild = repos.listAcademicBlocks(facilityId).length;
+        baseIndex.rebuildFacility(facilityId);
+      },
+    };
+
+    const server = createApp(repos, wrappedIndex).listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    assert(address && typeof address !== "string");
+    try {
+      const response = await fetch(`http://127.0.0.1:${address.port}/api/academic-blocks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actorUserId: personnel.id,
+          facilityId: lab.id,
+          title: "Should Roll Back",
+          start: 1000,
+          end: 2000,
+        }),
+      });
+      assert.equal(response.status, 500);
+      const body = await response.json();
+      assert.equal(body.error.code, "INTERNAL_ERROR");
+      assert.equal(rebuildCount, 1);
+      assert.equal(dbCountDuringRebuild, 0);
+      assert.equal(repos.listAcademicBlocks(lab.id).length, 0);
+      assert.equal(baseIndex.getFacilityTreeSize(lab.id), 0);
+      assert.equal(baseIndex.verifyAllInvariants(), true);
     } finally {
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     }
