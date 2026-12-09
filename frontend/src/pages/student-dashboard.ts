@@ -187,7 +187,7 @@ export function renderStudentDashboard(data: StudentDashboardData): string {
     </section>
 
     <section class="student-dashboard__statistics" aria-label="Reservation statistics">
-      ${statisticCard("Campus Facilities", activeFacilities, "building", "#facilities")}
+      ${statisticCard("Active Facilities", activeFacilities, "building", "#facilities")}
       ${statisticCard("My Reservations", myReservations.length, "calendar", "#reservations", "mine")}
       ${statisticCard("Pending Requests", pendingCount, "clock", "#reservations", "pending")}
       ${statisticCard("Approved Reservations", approvedCount, "check-circle", "#reservations", "confirmed")}

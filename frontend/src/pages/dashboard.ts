@@ -188,7 +188,7 @@ export function renderDashboard(data: DashboardData): string {
     </section>
 
     <section class="portal-dashboard__statistics" aria-label="Reservation statistics">
-      ${statisticCard("Campus Facilities", activeFacilities, "building", "#facilities")}
+      ${statisticCard("Active Facilities", activeFacilities, "building", "#facilities")}
       ${statisticCard(personnel ? "All Reservations" : "My Reservations", visibleReservations.length, "calendar", "#reservations", "all")}
       ${statisticCard("Pending Requests", pendingCount, "clock", personnel ? "#approval-queue" : "#reservations", personnel ? "" : "pending")}
       ${statisticCard("Approved Reservations", approvedCount, "check-circle", "#reservations", "confirmed")}

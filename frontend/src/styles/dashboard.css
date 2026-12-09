@@ -241,6 +241,10 @@
   letter-spacing: -0.035em;
 }
 
+#dashboard-title:focus:not(:focus-visible) {
+  outline: none;
+}
+
 #dashboard-screen.dashboard-mode .portal-dashboard h2 {
   margin: 0;
   color: var(--portal-text);
