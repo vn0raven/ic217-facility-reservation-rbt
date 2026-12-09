@@ -5,199 +5,262 @@ University of Southeastern Philippines – College of Information and Computing
 IC 217 – Data Structures | Learning Evidence 1: Project 1  
 Instructor: Vera Kim S. Tequin | December 2026
 
-**Abstract—** This project presents a campus facility reservation and scheduling system that uses a Red-Black Tree for each facility. It combines confirmed reservations and academic schedule blocks, checks overlapping time intervals, and supports cancellations and rescheduling. The system uses a TypeScript frontend, an Express REST API, and SQLite persistence. The reported verification includes 24 core tests and 8 backend tests, all of which passed. The project also provides a live tree visualizer for demonstrating scheduling queries and rebalancing.
+**Abstract—** This project builds a campus facility reservation and scheduling system that keeps one red-black tree per room. A red-black tree is a binary search tree that keeps itself roughly balanced by coloring nodes red or black and fixing violations. Each room's tree holds confirmed bookings and academic class schedules, checks new requests for time overlaps, and updates when bookings are cancelled or rescheduled. The system runs as a TypeScript web app backed by an Express server and a SQLite database. Verification covers 24 core data-structure tests and 8 backend tests, all passing, plus a live tree visualizer that displays neighbor lookups and rebalancing steps.
 
 **Index Terms—** Red-Black Tree, facility reservation, scheduling, interval conflict, SQLite.
 
 ---
 
-## I. PROBLEM IDENTIFICATION, ANALYSIS, AND EVALUATION
+## I. The Scheduling Problem and Why a Red-Black Tree Was Chosen
 
-### A. Case Study Problem Statement
+### A. How Room Booking Works in Everyday Terms
 
-Shared academic spaces at the University of Southeastern Philippines – College of Information and Computing (USeP–CIC)—including lecture rooms, programming laboratories, networking laboratories, conference rooms, and audio-visual rooms—are requested concurrently by **Students**, **Faculty**, **Visitors**, and **Department Personnel**. Managing these facilities without an ordered interval index creates four interconnected problems:
+Shared rooms at the University of Southeastern Philippines – College of Information and Computing (USeP–CIC) include lecture rooms, programming labs, networking labs, conference rooms, and an audio-visual room. Students, faculty, visitors, and department personnel all request these rooms. A room's schedule combines two separate lists: approved reservations and fixed academic class blocks.
 
-1. **Competing Requests and Double-Booking:** Multiple users can submit pending reservations for overlapping time windows in the same facility. Approving one request must immediately prevent any conflicting pending request from also being approved, while still permitting back-to-back bookings.
-2. **Unified Timeline Across Heterogeneous Sources:** A room's occupied schedule combines **approved reservations** (`reservations` with `status = 'confirmed'`, displayed as `Approved` in the UI) and **academic class schedule blocks** (`academic_schedule_blocks`). Because both originate from separate database tables, they can share identical timestamps or numeric IDs.
-3. **Dynamic Mutations (Cancellation and Rescheduling):** Approved bookings may be cancelled—immediately freeing the slot for rebooking—or rescheduled (`replacesReservationId`), including self-overlapping shifts (e.g., shifting `10:00–12:00` to `11:00–13:00` without colliding with the original booking being replaced).
-4. **Chronological Retrieval:** Users and personnel require fast `[start, end)` availability probes as well as ordered daily and weekly `Asia/Manila` schedule views without scanning unrelated facilities or dates.
+Follow one concrete booking from start to finish. Suppose student Maria Santos submits a request for `IC Lecture Room 101` on Dec 9, 2026, from `09:00` to `11:00` for a study group. While waiting for review, her request has status `pending` and stays only in the database. It does not block the room yet, so another requester can still submit a competing request for the same day.
 
-### B. Formal Invariants and Scheduling Analysis
+Next, faculty member Prof. Marco Reyes submits a request for `IC Lecture Room 101` on Dec 9, 2026, from `10:00` to `12:00`. Department personnel member Elena Cruz reviews both requests in the Approval Queue. She approves Maria Santos's `09:00–11:00` request first, which changes its status to `confirmed` (shown as `Approved` in the interface) and adds it to the room's active schedule. When Elena Cruz tries to approve Prof. Marco Reyes's `10:00–12:00` request, the system rejects the approval with an overlap error because `10:00–11:00` is already taken.
 
-The solution enforces three structural invariants that reduce conflict checking from a linear scan to two tree neighbor lookups:
+Back-to-back bookings are still allowed. A half-open interval is a time range written `[start, end)` that includes its start time but not its end time, so a booking from `08:00` to `10:00` leaves `10:00` free for a booking from `10:00` to `12:00`. Because touching endpoints do not overlap, the system allows adjacent bookings while blocking any shared minutes.
 
-1. **Half-Open Intervals `[start, end)`:** All timestamps are stored as canonical UTC epoch milliseconds with `end > start`. Half-open semantics allow adjacent bookings (such as `[08:00, 10:00)` and `[10:00, 12:00)`) because touching endpoints (`previous.end === next.start`) do not overlap.
-2. **Pending-Outside-Tree Rule:** Pending, rejected, and cancelled reservations stay in SQLite (`reservations`) and never enter the active scheduling tree. Only confirmed reservations and academic schedule blocks are indexed, maintaining a strict **per-facility non-overlap invariant**.
-3. **$O(\log n)$ Two-Neighbor Conflict Check:** Because active intervals in a facility's tree are strictly non-overlapping and sorted by `ScheduleKey` (`{ start, id }`), testing any candidate `[start, end)` reduces to checking at most two neighbors around `probe = { start, id: "" }`:
-   - `previous = tree.predecessor(probe)` — if `previous.value.end > start`, the intervals overlap.
-   - `next = tree.successor(probe)` — because `""` sorts before `"academic:<id>"` and `"reservation:<id>"`, `successor(probe)` returns the first interval starting at or after `start`; if `next.value.start < end`, the intervals overlap.
+Rooms also change dynamically. A confirmed booking can be cancelled, which immediately frees its slot for someone else. A requester can also propose a reschedule that replaces an existing confirmed booking, even if the new time overlaps the old one (for example, shifting `10:00–12:00` to `11:00–13:00`).
 
-### C. Comparative Evaluation of Non-Linear Data Structures
+### B. Rules That Keep Conflict Checks Fast
+
+The program enforces two simple rules on each room's active schedule:
+
+1. **Pending requests stay outside the tree.** Only confirmed reservations and academic class blocks are stored in a room's tree. Pending, rejected, and cancelled bookings remain in the database only.
+2. **Active bookings in a room never overlap.** Because every entry in a room's tree is non-overlapping and sorted by start time, checking a new time range `[start, end)` only requires looking at two nearby entries: the booking that starts just before `start` and the first booking that starts at or after `start`.
+
+In Big-O terms, `O(log n)` describes a search whose work grows slowly as more bookings are added. Checking those two nearby entries in a balanced binary search tree takes `O(log n)` time instead of scanning every booking in the room.
+
+### C. Why a Red-Black Tree Was Selected
+
+Many class blocks and reservations are entered in chronological order. In a plain, unbalanced binary search tree, sorted inserts create a single long chain of height `n`, making every search slow. The team compared six non-linear data structures for per-room scheduling (Table I).
 
 TABLE I.  
-COMPARISON OF DATA STRUCTURES
+COMPARISON OF DATA STRUCTURES FOR PER-FACILITY SCHEDULING
 
-| Data Structure | Search / Insert / Delete | Ordered Range | Predecessor / Successor | Rebalancing Cost | Suitability for Per-Facility Scheduling |
+| Data Structure | Search / Insert / Delete | Ordered Range | Neighbor Lookup | Rebalancing Behavior | Fit for Per-Room Scheduling |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Unbalanced BST** | $O(n)$ | $O(n)$ | $O(n)$ | None | Poor. Chronological class/reservation insertions degenerate into a linked list of height $n$ [1]. |
-| **AVL Tree** | $O(\log n)$ | $O(\log n + k)$ | $O(\log n)$ | Strict balance ($\lvert\text{BF}\rvert \le 1$); up to $O(\log n)$ rotations on delete | Good, heavier on updates. Tighter height ($\approx 1.4404 \log₂(n + 2) - 0.328$) [2], but more rotations on frequent cancellations/reschedules. |
-| **Splay Tree** | $O(n)$ single; $O(\log n)$ amortized | $O(n)$ single | $O(n)$ single | Mutates tree on every read | Weak for read APIs. Read-only probes mutate structure, complicating snapshots and lacking strict $O(\log n)$ worst-case latency [1]. |
-| **B-Tree** | $O(\log n)$ | $O(\log n + k)$ | $O(\log n)$ | Multi-key node splits/merges | Disk-oriented. SQLite uses B-Trees on disk; in-memory multi-key splitting adds complexity over binary rotations [3]. |
-| **Binary Heap** | Search $O(n)$; Insert/Pop $O(\log n)$ | $O(n \log n)$ / $O(n)$ | $O(n)$ | $O(\log n)$ heapify | Unsuitable. Exposes only global min/max, not arbitrary predecessor, successor, or `[start, end)` range queries [1]. |
-| **Red-Black Tree (Selected)** | $O(\log n)$ guaranteed | $O(\log n + k)$ | $O(\log n)$ guaranteed | $\le 2$ insert, $\le 3$ delete rotations + $O(\log n)$ recolor | Selected (Balanced R/W). Guarantees $O(\log n)$ worst-case height ($h \le 2 \log₂(n + 1)$) under sorted inserts, pure reads, and bounded rotations [3]. |
+| **Unbalanced BST** | `O(n)` | `O(n)` | `O(n)` | None | Poor. Chronological inserts degrade into a linked list of height `n` [1]. |
+| **AVL Tree** | `O(log n)` | `O(log n + k)` | `O(log n)` | Strict height balance; up to `O(log n)` rotations on delete | Good, heavier on deletes. Slightly shorter maximum height [2], but more rotations during frequent cancellations. |
+| **Splay Tree** | `O(n)` single; `O(log n)` amortized | `O(n)` single | `O(n)` single | Restructures tree on every read | Weak for read queries. Reading the schedule mutates the tree, complicating snapshots and worst-case latency [1]. |
+| **B-Tree** | `O(log n)` | `O(log n + k)` | `O(log n)` | Multi-key node splits and merges | Built for disk storage. SQLite uses B-Trees on disk; binary rotations are simpler in memory [3]. |
+| **Binary Heap** | Search `O(n)`; Insert/Pop `O(log n)` | `O(n log n)` / `O(n)` | `O(n)` | `O(log n)` heapify | Unsuitable. Only exposes the single minimum or maximum item, not arbitrary neighbors or date ranges [1]. |
+| **Red-Black Tree (Selected)** | `O(log n)` guaranteed | `O(log n + k)` | `O(log n)` guaranteed | At most 2 insert rotations, 3 delete rotations, plus `O(log n)` recolors | Selected (balanced reads and writes). Keeps height bounded under sorted inserts, leaves reads side-effect-free, and limits rotations [3]. |
 
-**Justification and Trade-Offs:** A Red-Black Tree—formulated under the dichromatic balanced-tree framework [4] and standardized in Cormen et al. [3]—is selected because facility schedules are frequently inserted chronologically (where an unbalanced BST degrades to $O(n)$), read probes (`findConflict`, `queryWindow`, `inspectProbe`) remain side-effect-free (unlike a Splay Tree), and interval conflict detection requires $O(\log n)$ predecessor/successor lookups and ordered `rangeFrom` iteration (which a Binary Heap cannot support). Compared to an AVL Tree [2], a Red-Black Tree trades a small constant factor in maximum height (illustrated in Fig. 1) for $O(1)$ bounded structural rotations per mutation ($\le 2$ on insert, $\le 3$ on delete) [3]. Unlike a CLRS Augmented Interval Tree [3], which stores a `maxEnd` attribute on every node to support overlapping intervals, the strict per-facility non-overlap invariant eliminates `maxEnd` augmentation and reduces conflict detection to two neighbor lookups. Although SQLite maintains an on-disk B-Tree index [8], keeping a per-facility Red-Black Tree in memory enables zero-I/O read probes, step-by-step SVG rebalancing playback, and direct fulfillment of the IC 217 non-linear data-structure implementation requirement. (No synthetic runtime benchmark against BST/AVL was executed; Fig. 1 is a theoretical comparison derived from analytical worst-case height bounds.)
+A red-black tree [3], [4] fits this problem for three reasons. First, chronological inserts never degenerate into a chain. Second, read checks never modify the tree, unlike a splay tree. Third, compared with an AVL tree [2], a red-black tree accepts a small constant increase in maximum height (Fig. 1) in exchange for at most 2 rotations on insert and 3 rotations on delete [3].
+
+Two other designs were considered. An augmented interval tree [3] stores a subtree maximum end time on every node so it can index overlapping intervals; because this system forbids overlapping active bookings in the same room, that extra field is unnecessary. SQLite already uses on-disk B-Trees [8], but keeping an in-memory red-black tree per room avoids disk reads on availability probes, powers the step-by-step tree visualizer, and satisfies the IC 217 non-linear data-structure requirement. No runtime benchmark against BST or AVL was executed; Fig. 1 compares theoretical worst-case heights only.
 
 ![Fig. 1](diagrams/fig1_height_scaling.png)
 
-*Fig. 1. Theoretical comparison of worst-case tree height scaling across $n = 1\text{..}100$ active intervals per facility: Unbalanced BST ($h = n$) vs. Red-Black Tree ($\min(n, 2 \log₂(n + 1))$), AVL Tree ($\min(n, 1.4404 \log₂(n + 2) - 0.328)$), and ideal complete BST ($\lfloor\log₂ n\rfloor + 1$).*
+*Fig. 1. Theoretical comparison of worst-case tree height across `n = 1..100` active bookings per room: unbalanced BST (`h = n`), red-black tree (`min(n, 2 log₂(n + 1))`), AVL tree (`min(n, 1.4404 log₂(n + 2) - 0.328)`), and ideal complete BST (`⌊log₂ n⌋ + 1`).*
 
 ---
 
-## II. CODE AND SYSTEM DOCUMENTATION
+## II. How the Red-Black Tree Works in This System
 
-### A. Core Data Structure (`src/structures/red-black-tree.ts`)
+### A. Colors, Sentinels, and Keys
 
-`RedBlackTree<K, V>` is a self-contained, domain-agnostic generic class implemented in TypeScript [5] with zero Express, SQLite, or DOM dependencies. It enforces the five Red-Black invariants [3]: every node is red or black; the root is black; every `NIL` leaf is black; red nodes have black children; and all root-to-`NIL` paths share equal black-height.
+Every node in a room's red-black tree stores a booking key `{ start, id }` and a color (`RED` or `BLACK`). Missing child pointers point to a single shared black placeholder node called a `NIL` leaf. A valid red-black tree obeys five rules [3]:
 
-**Sentinel and Key Design:** All missing children and the root's parent point to a single shared black sentinel (`private readonly nil`). Keys are ordered by a caller-supplied comparator (`compareScheduleKeys`, sorting by finite UTC `start` ms then namespaced `id`), and inserted keys/entries are frozen with `Object.freeze` to prevent in-place mutation.
+1. Every node is either red or black.
+2. The root node is black.
+3. Every `NIL` leaf is black.
+4. A red node cannot have a red child.
+5. Every path from a node down to a `NIL` leaf passes through the same number of black nodes (its black-height).
 
-**Insertion (`insert`, `fixInsertion`):** Inserts the new entry as a red leaf and restores invariants upward via three cases [3]: (1) red uncle → recolor parent and uncle black and grandparent red; (2) black uncle with bent path (LR/RL) → rotate around parent to align; (3) black uncle with straight path (LL/RR) → recolor parent/grandparent and rotate around grandparent, then enforce a black root. Duplicate keys (`order === 0`) return `false`, clear `lastFrames`, and preserve the existing entry. Fig. 2 illustrates Case 2 and Case 3 rebalancing for a Left-Right (LR) violation with `NIL` black sentinels preserving equal black-height across all panels.
+Because confirmed reservations and academic blocks come from separate database tables, their numeric IDs can match. Each key prefixes its ID as `"reservation:<id>"` or `"academic:<id>"` so keys from both tables stay distinct. Keys are sorted by UTC start time in milliseconds, then by this prefixed ID.
+
+### B. Insertion, Recoloring, and Rotation (With One Concrete Example)
+
+When a new booking is inserted, the tree places it as a red leaf just like a standard binary search tree. If its parent is black, all five rules still hold and nothing else changes. If its parent is red, Rule 4 (no red-red parent-child pair) is broken, and the tree fixes it using two operations:
+
+- **Recoloring** flips node colors without moving links, such as turning a red parent and red uncle black and their black grandparent red.
+- **Rotation** shifts a parent and child up or down to straighten a bent path while keeping left-to-right key order intact (Fig. 2).
 
 ![Fig. 2](diagrams/fig2_rbt_insert_lr.png)
 
-*Fig. 2. Left-right insertion rebalancing with black `NIL` sentinels preserving equal black-height: (a) LR red-red violation, (b) left rotation around `P1`, and (c) recoloring and right rotation around `G`.*
+*Fig. 2. Left-right insertion rebalancing with black `NIL` sentinels preserving equal black-height (`bh = 1`): (a) red-red violation, (b) left rotation around `P1`, and (c) recoloring and right rotation around `G`.*
 
-**Search and Scheduling Queries:** `search(key)` performs an $O(\log n)$ iterative BST lookup. `predecessor(key)`, `successor(key)`, and `lowerBound(key)` share a single $O(\log n)$ `neighbor(key, side, inclusive)` helper. `inOrder()` yields all entries in sorted order, while `rangeFrom(lower)` skips subtrees below `lower` in $O(\log n)$ and stops early when `queryWindow(windowStart, windowEnd)` reaches `windowEnd` ($O(\log n + k)$). To include intervals that started before `windowStart` and still span into the window, `queryWindow` first checks `predecessor({ start: windowStart, id: "" })` and includes it whenever `prev.end > windowStart`, before iterating `rangeFrom({ start: windowStart, id: "" })`. Fig. 3 shows how `predecessor(probe)` and `successor(probe)` distinguish adjacent slots from overlapping conflicts.
+To see a live fixup from the running application, start with the 5-node tree for `IC Lecture Room 101` after approving Maria Santos's booking (`reservation:1`, Dec 9 `09:00`). Every root-to-`NIL` path has 2 internal black nodes (black-height = 2). Now approve a new booking `reservation:3` for Dec 12 `08:00–10:00`. Because Dec 12 `08:00` is later than `academic:5` (Dec 11 `13:00`), `reservation:3` is inserted as the red right child of red `academic:5`. Its uncle `reservation:1` is also red, so the program performs Case 1 recoloring (no rotation is needed in this case):
+
+| Node (Start Time) | Before Insert (`size = 5`) | After Insert + Recolor (`size = 6`) |
+| :--- | :--- | :--- |
+| `academic:2` (Dec 8, 10:00) | `BLACK` (root; left `academic:1`, right `academic:4`) | `BLACK` (root; left `academic:1`, right `academic:4`) |
+| `academic:1` (Dec 7, 08:00) | `BLACK` (children: `NIL`, `NIL`) | `BLACK` (children: `NIL`, `NIL`) |
+| `academic:4` (Dec 10, 08:00) | `BLACK` (left `reservation:1`, right `academic:5`) | `RED` (recolored from black; left `reservation:1`, right `academic:5`) |
+| `reservation:1` (Dec 9, 09:00) | `RED` (children: `NIL`, `NIL`) | `BLACK` (uncle recolored from red; children: `NIL`, `NIL`) |
+| `academic:5` (Dec 11, 13:00) | `RED` (children: `NIL`, `NIL`) | `BLACK` (parent recolored from red; left `NIL`, right `reservation:3`) |
+| `reservation:3` (Dec 12, 08:00) | *(not yet inserted)* | `RED` (newly inserted right child of `academic:5`) |
+
+After recoloring, every root-to-`NIL` path still contains 2 internal black nodes, the root remains black, and no red node has a red child. This exact step appears in Fig. 13.
+
+### C. Searching Nearby Bookings and Removing Cancelled Ones
+
+To test whether a requested slot `[start, end)` is free, the program builds a probe key `{ start, id: "" }`. Because an empty string `""` sorts before `"academic:..."` and `"reservation:..."`, the tree finds two neighbors in `O(log n)` time:
+
+1. **Previous booking (`predecessor`):** The latest booking starting strictly before `start`. If its end time is greater than `start`, it overlaps the request.
+2. **Next booking (`successor`):** The first booking starting at or after `start`. If its start time is earlier than `end`, it overlaps the request.
+
+If neither neighbor overlaps, the slot is available (Fig. 3). To fetch a daily or weekly schedule window `[windowStart, windowEnd)`, the program first checks `predecessor` for any booking that started before `windowStart` and still extends past it, then walks forward in sorted order until `start >= windowEnd`.
 
 ![Fig. 3](diagrams/fig3_interval_conflict.png)
 
-*Fig. 3. Half-open interval conflict detection via `predecessor(probe)` and `successor(probe)`.*
+*Fig. 3. Half-open interval conflict check using `predecessor(probe)` and `successor(probe)`: `[10:00, 12:00)` is adjacent and available, while `[11:00, 13:30)` overlaps `reservation:2` and triggers a conflict.*
 
-**Deletion (`delete`, `fixDeletion`):** Handles 0-child and 1-child removals via `transplant`, and 2-child removals by replacing with the in-order successor (leftmost node of the right subtree). Missing keys return `false` and clear `lastFrames`. When a black node is removed, `fixDeletion` resolves the four sibling cases (red sibling rotation, black sibling with two black children propagation, near-red/far-black rotation, and far-red terminal rotation) [3] and resets `nil.parent = this.nil`.
+When a confirmed reservation is cancelled or an academic block is removed, the program deletes that node from the room's tree. If the node has zero or one child, its child replaces it directly. If it has two children, the program replaces it with the earliest booking in its right subtree. When a black node is removed, the tree runs standard deletion fixup (recoloring and at most 3 rotations [3]) so every path keeps the same black-height.
 
-**Verification and Playback:** `verifyInvariants()` audits `nil` integrity, black root, parent back-links, key bounds, red-red rules, equal black-heights, cycle freedom (visited `Set`), and node count. `exportSnapshot()` emits a frozen level-order `TreeSnapshot<K, V>`, while `getLastOperationSteps()` and `getLastOperationFrames()` (when `captureFrames: true`) expose step-by-step rotation/recolor traces for the UI visualizer.
+### D. Core Algorithm Cost vs. Visualizer Demo Cost
 
-**Asymptotic Complexity by Execution Mode:** Table II distinguishes the core data-structure algorithm from step logging, visualizer playback (`captureFrames: true`), and the backend indexing path:
+The core tree operations stay fast, but the live visualizer adds extra work on purpose so students can watch each step. Keeping these two costs separate is necessary:
+
+- **Core conflict check and lookup (`findConflict`, `search`, `predecessor`, `successor`):** Inspects only a single root-to-leaf path in `O(log n)` time and does not draw or copy the tree.
+- **Full-tree display (`exportSnapshot`) and invariant audit (`verifyInvariants`):** Visits all `n` nodes in `O(n)` time.
+- **Visualizer playback writes (`captureFrames: true`):** When a booking is added or removed while the server is running, the tree saves a full-tree snapshot at each rebalancing step so the web UI can replay it. Saving up to `O(log n)` snapshots of size `O(n)` makes each instrumented write take `O(n log n)` time and `O(n log n)` peak working space. On server startup, bulk loading turns `captureFrames` off to avoid `O(n² log n)` startup work, then turns it back on afterward.
+
+The complete breakdown of time and space bounds by execution mode is in **Appendix A**.
+
+---
+
+## III. System Architecture, Storage, and Running Program
+
+### A. How the Frontend, API, Database, and Trees Connect
+
+The web app runs in the browser using Vite and TypeScript [5], [6] and talks to an Express 5 server [7] through API endpoints. An API endpoint is a URL the program sends a request to. The server exposes 19 API endpoints covering health checks, users, facilities, schedules, tree snapshots, availability probes, academic blocks, and reservations; the complete list is in **Appendix B**.
+
+![Fig. 4](diagrams/fig4_system_architecture.png)
+
+*Fig. 4. System architecture linking the Vite 7/TypeScript client, Express 5 REST API (19 endpoints), SQLite (schema v3), and per-facility red-black trees.*
+
+SQLite stores all durable data on disk in four tables (`users`, `facilities`, `reservations`, and `academic_schedule_blocks`) using `better-sqlite3` [8], [9]. A SQLite transaction is a group of database changes that either all succeed or all undo. Every schedule write runs inside `runScheduleTransaction`. If any unexpected error occurs during the transaction, SQLite undoes the database write and the server rebuilds the affected room's tree from SQLite so memory and disk never disagree.
+
+Cancelling a confirmed reservation removes it from the room's tree and automatically cancels any pending reschedule linked to it. Approving a reschedule whose original booking is no longer confirmed is rejected with a status-transition error. Full table schemas and setup commands are in **Appendix C**.
+
+### B. Live Web Application Walkthrough
+
+The running web application (`http://127.0.0.1:5173`) provides seven views (Figs. 5–13). Users pick a demonstration role on the Role Selection screen (Fig. 5) without passwords. The Dashboard (Fig. 6) summarizes active facilities and upcoming schedules, while Facilities Management (Fig. 7) lists all five rooms (four active, one inactive) and links to each room's tree.
+
+![Fig. 5](screenshots/01-role-selection.png)
+
+*Fig. 5. Role Selection screen for switching between Student, Faculty, Visitor, and Personnel accounts.*
+
+![Fig. 6](screenshots/02-dashboard.png)
+
+*Fig. 6. Personnel Dashboard showing 4 Active Facilities and upcoming campus schedules.*
+
+![Fig. 7](screenshots/03-facilities.png)
+
+*Fig. 7. Facilities Management showing 4 Active rooms and 1 Inactive room (Audio-Visual Room).*
+
+The Schedule view (Fig. 8) displays daily and weekly bookings in `Asia/Manila` time and lets personnel edit or remove academic blocks. Requesters use Request a Facility (Fig. 9) to probe availability before submitting a pending request. Reservations History (Fig. 10) lists approved and pending requests, and the Approval Queue (Fig. 11) shows the conflict error when personnel attempt to approve an overlapping request.
+
+![Fig. 8](screenshots/04-schedule.png)
+
+*Fig. 8. Weekly Facility Schedule for `IC Lecture Room 101` showing four academic blocks.*
+
+![Fig. 9](screenshots/05-request-reservation.png)
+
+*Fig. 9. Request a Facility form showing a live availability probe confirming `09:00–11:00` on Dec 9, 2026 is free.*
+
+![Fig. 10](screenshots/06-reservations.png)
+
+*Fig. 10. Reservations History showing Maria Santos's approved `09:00–11:00` booking and Prof. Marco Reyes's pending `10:00–12:00` request.*
+
+![Fig. 11](screenshots/07-approval-queue-conflict.png)
+
+*Fig. 11. Approval Queue displaying the overlap error when approving Prof. Marco Reyes's `10:00–12:00` request.*
+
+The RBT Visualizer renders the live tree for any selected room. Fig. 12 shows the full 5-node tree for `IC Lecture Room 101` (root `ACAD #2 · B`) with `RES #1 · R` selected in the inspector and an active `10:00–12:00` conflict probe highlighting `RES #1 · R` as the conflicting predecessor and `ACAD #4 · B` as the successor. Fig. 13 shows step-by-step rebalancing playback (`Recolor nodes · Step 3 of 4`) after approving `reservation:3` under red `academic:5`, recoloring `academic:5` and `reservation:1` black and `academic:4` red.
+
+![Fig. 12](screenshots/08-rbt-visualizer-probe.png)
+
+*Fig. 12. Active Conflict Probe and Node Inspector for `IC Lecture Room 101` showing the full tree (root `ACAD #2 · B`), selected node `RES #1 · R`, and successor `ACAD #4 · B`.*
+
+![Fig. 13](screenshots/09-rbt-visualizer-playback.png)
+
+*Fig. 13. Step-by-Step Rebalancing Playback (`Recolor nodes · Step 3 of 4`) after inserting `reservation:3` as right child of red `academic:5`, with operation trace `#7` confirming the recoloring.*
+
+### C. Verification and Scope Limits
+
+Automated tests and builds were run on Node.js [10] from `source-code/`:
+
+- `npm.cmd test`: 24/24 core tree tests passed (`src/structures/red-black-tree.test.ts`), including a 6,000-operation randomized check that verifies all red-black invariants after insertions and deletions.
+- `npm.cmd --prefix backend test`: 8/8 backend tests passed (`backend/src/backend.test.ts`), covering database migrations, role rules, overlap conflicts, adjacent bookings, rescheduling, academic blocks, pre-deletion playback hydration, and post-rollback tree recovery.
+- TypeScript checks (`tsc --noEmit`, `backend run typecheck`) and the Vite frontend build (`21` modules) all exited `0`.
+
+Three scope boundaries apply to the current build:
+1. Login uses a demonstration role switcher instead of passwords or tokens.
+2. Submitting a reschedule request (`POST /api/reservations/:id/reschedule`) defers the overlap check until personnel approve it.
+3. Because each room's tree lives in Node.js memory, only one backend process may write to the SQLite file at a time.
+
+---
+
+## IV. Conclusion
+
+Keeping one red-black tree per facility gives this system `O(log n)` core conflict checks and ordered schedule queries while preventing sorted inserts from degrading into a chain. SQLite transactions and post-rollback rebuilds keep the database and in-memory trees aligned. Live playback adds `O(n log n)` overhead to writes so users can inspect rebalancing steps, and the application remains a single-process course demonstration rather than a multi-user production deployment.
+
+---
+
+## Appendix A. Time and Space Complexity by Execution Mode
 
 TABLE II.  
 TIME AND SPACE COMPLEXITY
 
 | Scope / Operation | Worst-Case Time | Auxiliary Working Space | Retained Space / Notes |
 | :--- | :--- | :--- | :--- |
-| **`size`** | $O(1)$ | $O(1)$ | `height` in `TreeSnapshot` counts nodes (`0` empty, `maxDepth + 1` otherwise). |
-| **Core RBT (`search`, `predecessor`, `successor`, `lowerBound`)** | $O(\log n)$ | $O(1)$ | Returns `undefined` when no qualifying entry exists. |
-| **Core RBT mutations (pointer/color updates)** | $O(\log n)$ | $O(1)$ | $\le 2$ rotations on insert, $\le 3$ on delete [3]. |
-| **Implemented `insert` / `delete` (`captureFrames: false`)** | $O(\log n)$ | $O(\log n)$ (`steps: string[]`) | Retains up to $O(\log n)$ step strings in `lastSteps`. |
-| **Instrumented `insert` / `delete` (`captureFrames: true`)** | $O(n \log n)$ | $O(n \log n)$ peak ($O(n)$ per frame) | Up to $O(\log n)$ fixup steps $\times O(n)$ snapshot; retains $O(n \log n)$ in `lastFrames`. |
-| **`rangeFrom(lower)` ($k$ yielded items)** | $O(\log n + k)$ | $O(\log n)$ explicit stack | Early stop when `entry.key.start ≥ windowEnd`. |
-| **`inOrder()`** | $O(n)$ | $O(\log n)$ explicit stack | Full ascending traversal. |
-| **`exportSnapshot()` / `verifyInvariants()`** | $O(n)$ | $O(n)$ (BFS queue / visited `Set`) | `verifyInvariants()` runs after every backend write. |
-| **Backend `schedule-index.ts` write (`insertRecord` / `removeRecord`)** | $O(n \log n)$ | $O(n \log n)$ peak ($O(n)$ per frame) | Enables `captureFrames: true` for live playback + `verifyInvariants()`; retains up to 20 operation logs per facility. |
+| `size` | `O(1)` | `O(1)` | `height` in `TreeSnapshot` counts nodes (`0` if empty, `maxDepth + 1` otherwise). |
+| Core lookups (`search`, `predecessor`, `successor`, `lowerBound`) | `O(log n)` | `O(1)` | Returns `undefined` when no matching entry exists. |
+| Core mutations (pointer and color updates only) | `O(log n)` | `O(1)` | At most 2 rotations on insert, 3 on delete [3]. |
+| Implemented `insert` / `delete` (`captureFrames: false`) | `O(log n)` | `O(log n)` (`steps: string[]`) | Retains up to `O(log n)` step strings in `lastSteps`. |
+| Instrumented `insert` / `delete` (`captureFrames: true`) | `O(n log n)` | `O(n log n)` peak (`O(n)` per frame) | Up to `O(log n)` fixup steps × `O(n)` snapshot; retains `O(n log n)` in `lastFrames`. |
+| `rangeFrom(lower)` (`k` yielded items) | `O(log n + k)` | `O(log n)` explicit stack | Stops early when `entry.key.start ≥ windowEnd`. |
+| `inOrder()` | `O(n)` | `O(log n)` explicit stack | Full ascending traversal. |
+| `exportSnapshot()` / `verifyInvariants()` | `O(n)` | `O(n)` (BFS queue / visited `Set`) | `verifyInvariants()` runs after every backend write. |
+| Backend `schedule-index.ts` write (`insertRecord` / `removeRecord`) | `O(n log n)` | `O(n log n)` peak (`O(n)` per frame) | Enables `captureFrames: true` + `verifyInvariants()`; retains up to 20 logs per facility. |
 
-### B. Backend, Persistence, and API (`backend/src/`)
+---
 
-Fig. 4 illustrates the end-to-end architecture connecting the Vite + TypeScript client [6], Express 5 REST API [7], SQLite persistence via `better-sqlite3` [8], [9], and per-facility Red-Black Trees.
-
-![Fig. 4](diagrams/fig4_system_architecture.png)
-
-*Fig. 4. System architecture linking the Vite 7/TypeScript client, Express 5 REST API, SQLite (schema v3), and per-facility Red-Black Trees.*
-
-**Schedule Index (`backend/src/schedule-index.ts`):** Maintains `Map<number, RedBlackTree<ScheduleKey, ScheduledRecord>>` with one tree per facility. On startup, `rebuildAll()` loads all confirmed reservations and `academic_schedule_blocks` from SQLite with `captureFrames: false` (avoiding $O(n² \log n)$ startup snapshot overhead), verifies non-overlap and `verifyInvariants()`, and then enables `captureFrames: true` for live UI playback. `findConflict(facilityId, start, end, ignore)` performs $O(\log n)$ neighbor checks (using `queryWindow` in $O(\log n + k)$ when `ignore` is supplied for in-place academic edits or same-facility reschedules). `ScheduledRecord` stores `title` for academic blocks so pre-deletion playback frames still hydrate cleanly even after a block row is deleted from SQLite.
-
-**SQLite Persistence (`backend/src/db.ts`, `backend/src/repositories.ts`):** Uses SQLite `STRICT` tables with `PRAGMA foreign_keys = ON` [8] and transactional migrations from `user_version` `0`, `1`, or `2` to `3` across four tables:
-- `users` (`id`, `name`, `email` unique nocase, `role ∈ {student, faculty, visitor, personnel}`, `department`)
-- `facilities` (`id`, `name` unique nocase, `location`, `capacity ≥ 1`, `active ∈ {0, 1}`)
-- `reservations` (`id`, `user_id`, `facility_id`, `purpose` 1–250 chars, `start_ms`, `end_ms > start_ms`, `status ∈ {pending, confirmed, rejected, cancelled}`, `replaces_reservation_id`, `created_at_ms`)
-- `academic_schedule_blocks` (`id`, `facility_id`, `title`, `start_ms`, `end_ms > start_ms`)
-
-Note that backend reservation status `confirmed` is displayed as `Approved` in the frontend UI.
-
-**Transaction, Rollback, and Reschedule Lifecycle (`backend/src/app.ts`):** Mutations execute inside `runScheduleTransaction`. Any non-`HttpError` exception thrown inside `repositories.runInTransaction(...)`—whether from SQLite or an in-memory tree operation—rolls back the SQLite transaction and triggers `scheduleIndex.rebuildFacility(fid)` for every tracked facility ID, keeping memory synchronized with persisted state. When a confirmed reservation is cancelled via `PATCH /api/reservations/:id/status`, `repositories.cancelPendingReplacements(existing.id)` automatically cancels any pending reschedule linked to it via `replacesReservationId`; additionally, approving a reschedule whose original reservation is no longer `confirmed` is rejected with `409 INVALID_STATUS_TRANSITION`.
+## Appendix B. REST API Endpoints (19 Routes)
 
 TABLE III.  
-REST API ENDPOINTS
+REST API ENDPOINTS (`backend/src/app.ts`)
 
-| Method & Endpoint | Role Rule | What It Accomplishes |
+| Method & Endpoint | Role Rule | Purpose |
 | :--- | :--- | :--- |
-| `GET /api/health` | Public | Health check returning `{ status: "ok" }`. |
-| `GET /api/users` | Public | Lists all demonstration users (`shared/types/index.ts` contracts). |
-| `GET /api/facilities` | Public | Lists all campus facilities. |
-| `POST /api/facilities` | `personnel` | Creates facility and registers an empty RBT after commit (`403`, `409 FACILITY_EXISTS`). |
-| `GET /api/facilities/:id` | Public | Retrieves a single facility by ID (`404 FACILITY_NOT_FOUND` if missing). |
-| `PATCH /api/facilities/:id` | `personnel` | Updates facility `location`, `capacity`, or `active` flag (`403`, `404`). |
-| `GET /api/facilities/:id/schedule` | Public | Returns `[start, end)` active schedule items via `scheduleIndex.queryWindow`. |
-| `GET /api/facilities/:id/tree` | Public | Exports live `FacilityTreeSnapshotView`, operation logs, and `playbackFrames`. |
+| `GET /api/health` | Public | Returns `{ status: "ok" }`. |
+| `GET /api/users` | Public | Lists demo users. |
+| `GET /api/facilities` | Public | Lists all facilities. |
+| `POST /api/facilities` | `personnel` | Creates a facility and registers an empty tree after commit (`403`, `409 FACILITY_EXISTS`). |
+| `GET /api/facilities/:id` | Public | Returns one facility (`404` if missing). |
+| `PATCH /api/facilities/:id` | `personnel` | Updates `location`, `capacity`, or `active` (`403`, `404`). |
+| `GET /api/facilities/:id/schedule` | Public | Returns `[start, end)` active bookings via `queryWindow`. |
+| `GET /api/facilities/:id/tree` | Public | Exports live tree snapshot, operation logs, and `playbackFrames`. |
 | `GET /api/facilities/:id/tree/lookup` | Public | Probes `predecessor`, `successor`, `lowerBound`, and conflict for `[start, end)`. |
-| `GET /api/schedule/availability` | Public | $O(\log n)$ conflict check (`409 FACILITY_INACTIVE` if inactive). |
-| `GET /api/academic-blocks` | Public | Lists academic schedule blocks (optionally filtered by `facilityId`). |
-| `POST /api/academic-blocks` | `personnel` | Creates class block and inserts into facility RBT (`409 SCHEDULE_CONFLICT` on overlap). |
-| `PATCH /api/academic-blocks/:id` | `personnel` | Edits class block and updates facility RBT (`409 SCHEDULE_CONFLICT` on overlap). |
-| `DELETE /api/academic-blocks/:id` | `personnel` | Deletes class block from SQLite and removes from facility RBT. |
-| `GET /api/reservations` | Public | Lists reservations with optional `facilityId`, `userId`, and `status` filters. |
-| `GET /api/reservations/:id` | Public | Retrieves a single reservation by ID (`404 RESERVATION_NOT_FOUND` if missing). |
-| `POST /api/reservations` | Any valid user | Submits a `pending` reservation if facility is active and conflict-free (`409`). |
-| `POST /api/reservations/:id/reschedule` | Original non-personnel owner | Creates `pending` replacement linked via `replacesReservationId` (`409 RESCHEDULE_PENDING` if one exists). |
-| `PATCH /api/reservations/:id/status` | `personnel` (approve/reject); owner/personnel (cancel) | Approving inserts into RBT (and cancels replaced booking); cancelling `confirmed` removes from RBT and auto-cancels pending replacements (`409 SCHEDULE_CONFLICT` / `INVALID_STATUS_TRANSITION`). |
+| `GET /api/schedule/availability` | Public | `O(log n)` conflict check (`409 FACILITY_INACTIVE` if inactive). |
+| `GET /api/academic-blocks` | Public | Lists academic blocks (optional `facilityId` filter). |
+| `POST /api/academic-blocks` | `personnel` | Creates class block and inserts into room tree (`409 SCHEDULE_CONFLICT`). |
+| `PATCH /api/academic-blocks/:id` | `personnel` | Edits class block and updates room tree (`409 SCHEDULE_CONFLICT`). |
+| `DELETE /api/academic-blocks/:id` | `personnel` | Deletes class block and removes it from room tree. |
+| `GET /api/reservations` | Public | Lists reservations with optional `facilityId`, `userId`, `status` filters. |
+| `GET /api/reservations/:id` | Public | Returns one reservation (`404` if missing). |
+| `POST /api/reservations` | Any valid user | Submits a `pending` reservation if room is active and conflict-free (`409`). |
+| `POST /api/reservations/:id/reschedule` | Original non-personnel owner | Creates `pending` replacement linked via `replacesReservationId` (`409 RESCHEDULE_PENDING`). |
+| `PATCH /api/reservations/:id/status` | `personnel` (approve/reject); owner/personnel (cancel) | Approving inserts into tree (cancelling replaced booking); cancelling `confirmed` removes from tree and auto-cancels pending replacements. |
 
-### C. Live Web Application (`frontend/src/`)
+---
 
-The running Vite + TypeScript web application (`http://127.0.0.1:5173`) serves directly as interactive interface documentation (Figs. 5–13), exposing live validation feedback, role-scoped workflows, and Red-Black Tree state:
+## Appendix C. Database Schema Summary and Local Setup
 
-TABLE IV.  
-FRONTEND INTERFACES
+**SQLite Schema (v3, `STRICT` tables, `PRAGMA foreign_keys = ON`):**
+- `users`: `id`, `name`, `email` (unique nocase), `role ∈ {student, faculty, visitor, personnel}`, `department`.
+- `facilities`: `id`, `name` (unique nocase), `location`, `capacity ≥ 1`, `active ∈ {0, 1}`.
+- `reservations`: `id`, `user_id`, `facility_id`, `purpose` (1–250 chars), `start_ms`, `end_ms > start_ms`, `status ∈ {pending, confirmed, rejected, cancelled}`, `replaces_reservation_id`, `created_at_ms`.
+- `academic_schedule_blocks`: `id`, `facility_id`, `title`, `start_ms`, `end_ms > start_ms`.
 
-| View / Route | Source Module | What the Code Accomplishes & How |
-| :--- | :--- | :--- |
-| **Role Selection** (`#role-screen`) | `frontend/src/pages/role-selection.ts` | Switches active demonstration user (`student`, `faculty`, `visitor`, `personnel`) via `session.ts` and updates role-scoped navigation. |
-| **Dashboard** (`#dashboard`) | `frontend/src/pages/dashboard.ts` | Computes live counts (`Active Facilities`, reservations, pending/approved) and upcoming `Asia/Manila` schedule cards. |
-| **Facilities** (`#facilities`) | `frontend/src/pages/facilities.ts` | Lists facilities; allows personnel to create rooms, toggle Active/Inactive, and jump to `Inspect RBT`. |
-| **Schedule** (`#schedule`) | `frontend/src/pages/schedule.ts` | Renders Daily and Weekly `Asia/Manila` schedules from `/api/facilities/:id/schedule`; lets personnel add, edit (`#edit-block-dialog`), or remove academic blocks. |
-| **Request Reservation** (`#reservation`) | `frontend/src/pages/reservation.ts` | Converts `Asia/Manila` inputs to UTC ms, validates `end > start` and non-blank purpose, runs live `Check availability` probes, and submits `Pending` requests. |
-| **Reservations & Approval Queue** (`#reservations`, `#approval-queue`) | `frontend/src/pages/reservations.ts` | Filters by `Only my requests`, facility, and status; supports Cancel, Reschedule (`#reschedule-dialog`), and personnel Approve/Reject with view-scoped status feedback (`#reservations-status` / `#approval-queue-status`). |
-| **RBT Visualizer** (`#visualizer`) | `frontend/src/pages/visualizer.ts` | Renders the live per-facility `RedBlackTree` as an SVG with red/black nodes, L/R branch badges, `NIL` sentinel toggle, node inspector, step-by-step rotation/recolor playback, and conflict probe. |
-
-Figs. 5–11 show the seven operational interfaces, including the Approval Queue reporting a `409 SCHEDULE_CONFLICT` error (Fig. 11). Figs. 12–13 show the live Red-Black Tree visualizer during an active conflict probe (root `ACAD #2 · B`, Fig. 12) and intermediate step-by-step rebalancing playback (`Recolor nodes · Step 3 of 4` after inserting `reservation:3` under `academic:5`, Fig. 13).
-
-![Fig. 5](screenshots/01-role-selection.png)
-
-*Fig. 5. Role Selection.*
-
-![Fig. 6](screenshots/02-dashboard.png)
-
-*Fig. 6. Personnel Dashboard showing Active Facilities count (`4`).*
-
-![Fig. 7](screenshots/03-facilities.png)
-
-*Fig. 7. Facilities Management.*
-
-![Fig. 8](screenshots/04-schedule.png)
-
-*Fig. 8. Weekly Facility Schedule.*
-
-![Fig. 9](screenshots/05-request-reservation.png)
-
-*Fig. 9. Request Reservation & Availability Probe.*
-
-![Fig. 10](screenshots/06-reservations.png)
-
-*Fig. 10. Reservations History.*
-
-![Fig. 11](screenshots/07-approval-queue-conflict.png)
-
-*Fig. 11. Approval Queue (`409` Conflict Error).*
-
-![Fig. 12](screenshots/08-rbt-visualizer-probe.png)
-
-*Fig. 12. Active Conflict Probe & Node Inspector showing full tree with root `ACAD #2 · B`, selected `RES #1 · R`, and successor `ACAD #4 · B`.*
-
-![Fig. 13](screenshots/09-rbt-visualizer-playback.png)
-
-*Fig. 13. Step-by-Step Rebalancing Playback (`Recolor nodes · Step 3 of 4`) after inserting `reservation:3` as right child of red `academic:5`, recoloring `academic:5` and uncle `reservation:1` black and grandparent `academic:4` red under root `ACAD #2 · B`.*
-
-### D. Local Run Commands, Verification, and Scope
-
-**Setup & Run (Node.js 24 LTS or newer [10]; PowerShell from `source-code/`):**
+**Setup & Run (Node.js 24 LTS or newer [10]; run in PowerShell from `source-code/`):**
 
 ```powershell
 npm.cmd ci
@@ -209,26 +272,11 @@ npm.cmd --prefix backend run dev
 npm.cmd --prefix frontend run dev
 ```
 
-*(Run the last two `dev` commands in separate PowerShell windows: the backend listens on `http://127.0.0.1:3001` and the frontend on `http://127.0.0.1:5173`. Complete runnable source code is packaged in `source-code/`.)*
-
-**Verification Summary:**
-- `npm.cmd test`: **24/24 passed** (`src/structures/red-black-tree.test.ts`, including the 6,000-op randomized reference check running `verifyInvariants()` across seeded insertions/deletions, rotations, deletions, playback frames, and no-op `lastFrames` clearing regressions).
-- `npm.cmd --prefix backend test`: **8/8 passed** (`backend/src/backend.test.ts`, covering migrations `v0`/`v1` → `v3`, role checks, conflicts, adjacency, rescheduling, academic blocks, pre-deletion playback hydration, and post-rollback tree recovery).
-- `npm.cmd exec -- tsc --noEmit`, `npm.cmd --prefix backend run typecheck`, `db:init`, `db:verify`, `db:seed`, and `npm.cmd --prefix frontend run build` (`21` modules) all exited `0`.
-- **Live Browser Walkthrough (`http://127.0.0.1:5173`):** Verified role switching, reservation submission, competing overlapping pending requests, visible `409` conflict error in `#approval-queue-status`, RBT neighbor probing, step-by-step rebalancing playback, and SQLite persistence.
-
-**Scope Boundaries:**
-1. Authentication uses a demonstration role switcher rather than passwords or JWTs.
-2. `POST /api/reservations/:id/reschedule` permits submitting a pending reschedule proposal and defers the active-schedule conflict check until Personnel approval (`409 SCHEDULE_CONFLICT` on approve).
-3. In-memory per-facility Red-Black Trees assume a single Node.js backend process writing to SQLite; multi-process clustering or external database writes would diverge from the in-memory index.
+Run the last two commands in separate PowerShell windows. You can then open the frontend at `http://127.0.0.1:5173` while the backend listens on `http://127.0.0.1:3001`.
 
 ---
 
-## III. CONCLUSION
-
-The Red-Black Tree provides ordered scheduling and logarithmic core conflict checks under the non-overlap invariant. The reported tests demonstrate the implemented reservation workflows, tree operations, and persistence behavior. Live playback adds overhead beyond the core algorithm, and the current system remains a single-process demonstration rather than a production authentication system.
-
-## REFERENCES
+## References
 
 [1] R. Sedgewick and K. Wayne, *Algorithms*, 4th ed. Boston, MA, USA: Addison-Wesley Professional, 2011.
 
