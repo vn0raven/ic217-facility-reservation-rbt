@@ -99,10 +99,42 @@ export function createApp(
   const app = express();
   app.use(express.json({ limit: "16kb" }));
 
+  // Runs SQLite writes and in-memory RBT updates together; if indexing throws an unexpected error,
+  // SQLite rolls back and rebuildFacility() resynchronizes each touched facility tree from persisted state.
+  function runScheduleTransaction<T>(
+    operation: (trackFacility: (facilityId: number) => void) => T,
+  ): T {
+    const touchedFacilities = new Set<number>();
+    try {
+      return repositories.runInTransaction(() =>
+        operation(facilityId => touchedFacilities.add(facilityId)),
+      );
+    } catch (error) {
+      if (!(error instanceof HttpError)) {
+        for (const fid of touchedFacilities) {
+          if (repositories.getFacility(fid)) {
+            scheduleIndex.rebuildFacility(fid);
+          }
+        }
+      }
+      throw error;
+    }
+  }
+
   function hydrateScheduleRecord(record: ScheduledRecord): FacilityScheduleItem | undefined {
     if (record.kind === "academic") {
       const block = repositories.getAcademicBlock(record.recordId);
-      if (!block) return undefined;
+      if (!block) {
+        if (record.title === undefined) return undefined;
+        return {
+          kind: "academic",
+          id: record.recordId,
+          facilityId: record.facilityId,
+          start: record.start,
+          end: record.end,
+          title: record.title,
+        };
+      }
       return {
         kind: "academic",
         id: block.id,
@@ -192,9 +224,9 @@ export function createApp(
         capacity: capacity.value,
         active: activeRaw ?? true,
       });
-      scheduleIndex.registerFacility(facility.id);
       return facility;
     });
+    scheduleIndex.registerFacility(created.id);
 
     send(response, created, 201);
   });
@@ -475,7 +507,7 @@ export function createApp(
       return fail(response, 400, "INVALID_TITLE", "Academic block title must be 1 to 120 characters.");
     }
 
-    const created = repositories.runInTransaction(() => {
+    const created = runScheduleTransaction(trackFacility => {
       const actor = repositories.getUser(actorUserId);
       if (!actor) throw new HttpError(404, "USER_NOT_FOUND", "Acting user was not found.");
       if (actor.role !== "personnel") {
@@ -508,6 +540,7 @@ export function createApp(
         );
       }
 
+      trackFacility(facilityId);
       const block = repositories.createAcademicBlock({ facilityId, title, start, end });
       scheduleIndex.insertAcademicBlock(block);
       return block;
@@ -557,7 +590,7 @@ export function createApp(
       return fail(response, 400, "INVALID_TITLE", "Academic block title must be 1 to 120 characters.");
     }
 
-    const updated = repositories.runInTransaction(() => {
+    const updated = runScheduleTransaction(trackFacility => {
       const actor = repositories.getUser(actorUserId);
       if (!actor) throw new HttpError(404, "USER_NOT_FOUND", "Acting user was not found.");
       if (actor.role !== "personnel") {
@@ -600,6 +633,8 @@ export function createApp(
         );
       }
 
+      trackFacility(existing.facilityId);
+      trackFacility(facilityId);
       const next = repositories.updateAcademicBlock(id, { facilityId, title, start, end })!;
       scheduleIndex.replaceAcademicBlock(existing, next);
       return next;
@@ -624,7 +659,7 @@ export function createApp(
       return fail(response, 400, "INVALID_BODY", "actorUserId must be a positive safe integer.");
     }
 
-    const deleted = repositories.runInTransaction(() => {
+    const deleted = runScheduleTransaction(trackFacility => {
       const actor = repositories.getUser(actorUserId);
       if (!actor) throw new HttpError(404, "USER_NOT_FOUND", "Acting user was not found.");
       if (actor.role !== "personnel") {
@@ -639,6 +674,7 @@ export function createApp(
       if (!removed) {
         throw new HttpError(404, "ACADEMIC_BLOCK_NOT_FOUND", "Academic schedule block not found.");
       }
+      trackFacility(removed.facilityId);
       scheduleIndex.removeAcademicBlock(removed);
       return removed;
     });
@@ -868,7 +904,7 @@ export function createApp(
       return fail(response, 400, "INVALID_ACTION", "action must be approve, reject, or cancel.");
     }
 
-    const updated = repositories.runInTransaction(() => {
+    const updated = runScheduleTransaction(trackFacility => {
       const actor = repositories.getUser(actorUserId);
       if (!actor) throw new HttpError(404, "USER_NOT_FOUND", "Acting user was not found.");
 
@@ -930,6 +966,8 @@ export function createApp(
               );
             }
 
+            trackFacility(previous.facilityId);
+            trackFacility(existing.facilityId);
             repositories.updateReservationStatus(previous.id, "cancelled");
             const confirmed = repositories.updateReservationStatus(id, "confirmed")!;
             scheduleIndex.replaceConfirmedReservation(previous, confirmed);
@@ -948,6 +986,7 @@ export function createApp(
             );
           }
 
+          trackFacility(existing.facilityId);
           const confirmed = repositories.updateReservationStatus(id, "confirmed")!;
           scheduleIndex.insertConfirmedReservation(confirmed);
           return confirmed;
@@ -973,6 +1012,7 @@ export function createApp(
 
       const cancelled = repositories.updateReservationStatus(id, "cancelled")!;
       if (existing.status === "confirmed") {
+        trackFacility(existing.facilityId);
         scheduleIndex.removeConfirmedReservation(existing);
         repositories.cancelPendingReplacements(existing.id);
       }

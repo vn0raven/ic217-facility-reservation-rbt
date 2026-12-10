@@ -80,6 +80,7 @@ export function openDatabase(filename = databasePath): Database.Database {
 
     if (initialVersion < 3) {
       const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+      // Disable FK checks during table rebuilds (v1->v2) and apply v0->v1->v2->v3 atomically.
       db.pragma("foreign_keys = OFF");
       try {
         db.transaction(() => {

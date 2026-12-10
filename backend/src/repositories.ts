@@ -21,6 +21,8 @@ function toFacility(row: FacilityRow): Facility {
 }
 
 export function createRepositories(db: Database.Database) {
+  // All timestamps are canonical UTC epoch ms; STRICT tables enforce end_ms > start_ms and valid enums.
+  // Queries use deterministic ORDER BY clauses so tie-breaking is reproducible across restarts.
   const facilities = db.prepare<[], FacilityRow>(
     "SELECT id, name, location, capacity, active FROM facilities ORDER BY name, id",
   );

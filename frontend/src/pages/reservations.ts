@@ -144,7 +144,7 @@ export async function initializeReservationsPage(
           requester: usersById.get(reservation.userId),
           actor,
           hasPendingReplacement: pendingReplacementOriginals.has(reservation.id),
-          onAction: handleAction,
+          onAction: (id, action, buttons) => handleAction(id, action, buttons, feedback),
           onReschedule: openRescheduleDialog,
         }),
       ),
@@ -169,14 +169,14 @@ export async function initializeReservationsPage(
             facility: facilitiesById.get(reservation.facilityId),
             requester: usersById.get(reservation.userId),
             actor,
-            onAction: handleAction,
+            onAction: (id, action, buttons) => handleAction(id, action, buttons, approvalStatus),
           }),
         ),
       );
       if (pendingItems.length === 0) {
         approvalStatus.dataset.tone = "info";
         approvalStatus.textContent = "There are no pending requests in the approval queue.";
-      } else {
+      } else if (approvalStatus.dataset.tone === "info") {
         approvalStatus.textContent = "";
         delete approvalStatus.dataset.tone;
       }
@@ -191,13 +191,14 @@ export async function initializeReservationsPage(
     reservationId: number,
     action: ReservationAction,
     buttons: HTMLButtonElement[],
+    targetStatus: HTMLParagraphElement = feedback,
   ): Promise<void> {
     const actor = session.getActor();
     if (!actor) return;
 
     for (const btn of buttons) btn.disabled = true;
-    feedback.dataset.tone = "info";
-    feedback.textContent = "Updating reservation status…";
+    targetStatus.dataset.tone = "info";
+    targetStatus.textContent = "Updating reservation status…";
 
     try {
       const updated = await updateReservationStatus(reservationId, {
@@ -205,12 +206,12 @@ export async function initializeReservationsPage(
         action,
       });
       await refresh();
-      feedback.dataset.tone = "success";
-      feedback.textContent = `Reservation #${updated.id} is now ${formatStatusLabel(updated.status)}.`;
+      targetStatus.dataset.tone = "success";
+      targetStatus.textContent = `Reservation #${updated.id} is now ${formatStatusLabel(updated.status)}.`;
     } catch (error) {
       for (const btn of buttons) btn.disabled = false;
-      feedback.dataset.tone = "error";
-      feedback.textContent = error instanceof Error ? error.message : "Unable to update reservation.";
+      targetStatus.dataset.tone = "error";
+      targetStatus.textContent = error instanceof Error ? error.message : "Unable to update reservation.";
     }
   }
 
@@ -220,8 +221,13 @@ export async function initializeReservationsPage(
       onSummaryChange(latestReservations);
       renderList();
     } catch {
+      const loadError = "Unable to load reservations. Check that the backend server is running.";
       feedback.dataset.tone = "error";
-      feedback.textContent = "Unable to load reservations. Check that the backend server is running.";
+      feedback.textContent = loadError;
+      if (session.getActor()?.role === "personnel") {
+        approvalStatus.dataset.tone = "error";
+        approvalStatus.textContent = loadError;
+      }
     }
   }
 
